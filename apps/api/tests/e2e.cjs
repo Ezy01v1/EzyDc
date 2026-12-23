@@ -45,7 +45,7 @@ async function main() {
   try {
     for (const [i,client] of [a,b,c].entries()) {
       await client.call('/health');
-      const result = await client.call('/auth/register','POST',{ username:`e2e${i}${suffix}`, email:`e2e${i}${suffix}@example.test`, password },201);
+      const result = await client.call('/auth/register','POST',{ username:`e2e${i}${suffix}`, email:`e2e${i}${suffix}@example.test`, password, ...(process.env.E2E_REGISTRATION_CODE ? { code: process.env.E2E_REGISTRATION_CODE } : {}) },201);
       users.push(result.user.id); client.user = result.user;
     }
     await new Client().call('/auth/me','GET',undefined,401);
@@ -77,6 +77,15 @@ async function main() {
     await a.call(`/channels/${ch.id}/messages`,'POST',{content:'Main channel remains subscribed'},201); await mainMessage;
     const threadMessage = event(socket,'MESSAGE_CREATE',(m)=>m.channelId===thread.id);
     await a.call(`/channels/${thread.id}/messages`,'POST',{content:'Thread receives realtime messages'},201); await threadMessage;
+    // Avisos fuera de la ventana y solicitudes de amistad en vivo.
+    const notice = event(socket,'NOTICE',(n)=>n.channelId===ch.id);
+    await a.call(`/channels/${ch.id}/messages`,'POST',{content:`ping <@${b.user.id}>`},201);
+    const { title, body, url } = await notice; assert.match(title,new RegExp(a.user.username)); assert.equal(body,`ping @${b.user.username}`); assert.equal(url,`/channels/${server.id}/${ch.id}`);
+    const asked = event(socket,'RELATIONSHIP_UPDATE',(p)=>p.user.id===c.user.id&&p.type==='PENDING_INCOMING');
+    await c.call('/users/me/relationships','POST',{username:b.user.username},204);
+    assert.equal((await asked).user.email,undefined);
+    const withdrawn = event(socket,'RELATIONSHIP_UPDATE',(p)=>p.user.id===c.user.id&&p.type===null);
+    await c.call(`/users/me/relationships/${b.user.id}`,'PUT',{action:'remove'},204); await withdrawn;
     const presence = event(socket,'PRESENCE_UPDATE',(p)=>p.userId===b.user.id&&p.status==='IDLE');
     await b.call('/users/me','PATCH',{status:'IDLE'}); await presence;
     await b.call(`/channels/${thread.id}/messages`,'POST',{content:'In the thread'},201);

@@ -17,6 +17,8 @@ export const RegisterInput = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   username,
   password: z.string().min(8, 'Mínimo 8 caracteres').max(128),
+  /** Solo se exige cuando el servidor define REGISTRATION_CODE. */
+  code: z.string().trim().max(64).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInput>;
 

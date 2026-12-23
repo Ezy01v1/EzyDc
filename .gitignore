@@ -9,3 +9,4 @@ artifacts/verification/
 .DS_Store
 coverage
 *.tsbuildinfo
+apps/desktop/release/

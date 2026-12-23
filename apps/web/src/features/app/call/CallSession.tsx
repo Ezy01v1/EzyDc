@@ -8,6 +8,7 @@ import { plural } from '../../../lib/format';
 import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
 import { openSettings } from '../../../stores/ui';
 import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
+import { ScreenPicker } from './ScreenPicker';
 import { type Call, type Tile, useCall } from './useCall';
 
 const canShareScreen = !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
@@ -20,6 +21,7 @@ export default function CallSession({ destination, compact }: { destination: Cal
   return (
     <>
       <div ref={call.audioRef} hidden />
+      {call.picking && <ScreenPicker onDone={call.picking} />}
       {compact ? <CallBar call={call} destination={destination} onLeave={leave} />
         : <CallRoom call={call} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
     </>

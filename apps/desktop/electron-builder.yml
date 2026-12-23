@@ -1,0 +1,29 @@
+appId: app.ezydc.desktop
+productName: ezyDC
+copyright: ezyDC
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+  # Todo va empaquetado en dist: no hace falta node_modules.
+  - '!node_modules/**'
+electronLanguages: [es, es-419, en-US]
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: ezyDC
+  artifactName: ezyDC-Instalador-${version}.${ext}
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: Ezy01v1
+  repo: EzyDc

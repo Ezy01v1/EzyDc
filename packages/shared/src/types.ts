@@ -159,6 +159,8 @@ export interface PublicConfig {
   maxUploadBytes: number;
   /** Clave pública VAPID para Web Push (null si no está configurado). */
   vapidPublicKey: string | null;
+  /** Crear cuenta exige el código de acceso que reparte quien administra el servidor. */
+  registrationCodeRequired: boolean;
 }
 
 /** DM 1:1 o grupo privado. `recipients` excluye al propio usuario. */
