@@ -1,13 +1,16 @@
-import type { DmChannelDto, MemberDto, MessageDto, Page, ServerListItem, ServerToClientEvents, ThreadDto } from '@ezydc/shared';
+import type { DmChannelDto, MemberDto, MessageDto, Page, ReadStatesResponse, ServerListItem, ServerToClientEvents, ThreadDto } from '@ezydc/shared';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../../lib/api';
+import { desktopNotice } from '../../lib/desktop';
+import { displayName } from '../../lib/format';
 import { qk } from '../../lib/queryClient';
 import { getVisibleChannels, getSocket } from '../../lib/socket';
 import { localAck, localMention, refreshServerBadges } from '../../lib/unread';
 import { useAuth } from '../../stores/auth';
 import { useLive } from '../../stores/live';
+import { toast } from '../../stores/ui';
 import { emojisKey } from '../../lib/emoji';
 import { applyReaction, lastConfirmedId, patchMessage, removeMessage, upsertMessage } from './messageCache';
 
@@ -27,6 +30,8 @@ const SERVER_EVENTS = [
   'ROLES_UPDATE',
   'MEMBER_UPDATE',
   'MENTION_CREATE',
+  'NOTICE',
+  'RELATIONSHIP_UPDATE',
   'CHANNEL_ACK',
   'DM_CHANNELS_UPDATE',
   'MESSAGE_REACTION_ADD',
@@ -51,6 +56,8 @@ export function useRealtime(): void {
   const navigate = useNavigate();
   const { serverId } = useParams();
   const me = useAuth((s) => s.user?.id);
+  const go = useRef(navigate);
+  go.current = navigate;
 
   useEffect(() => {
     const s = getSocket();
@@ -140,6 +147,20 @@ export function useRealtime(): void {
     s.on('MENTION_CREATE', (p) => {
       const viewing = getVisibleChannels().includes(p.channelId) && document.hasFocus();
       if (!viewing) localMention(p.channelId, p.serverId);
+    });
+    s.on('NOTICE', (p) => {
+      const settings = qc.getQueryData<ReadStatesResponse>(qk.readStates)?.settings ?? [];
+      const quiet = settings.some((x) => (x.targetId === p.channelId || x.targetId === p.serverId) && (x.muted || x.level === 'NONE'));
+      if (quiet || useAuth.getState().user?.status === 'DND') return;
+      desktopNotice({ title: p.title, body: p.body, tag: p.channelId, onOpen: () => void go.current(p.url) });
+    });
+    s.on('RELATIONSHIP_UPDATE', ({ user, type }) => {
+      void qc.invalidateQueries({ queryKey: qk.relationships });
+      void qc.invalidateQueries({ queryKey: ['contacts'] });
+      if (!type) return;
+      const text = type === 'FRIEND' ? `${displayName(user)} aceptó tu solicitud de amistad` : `${displayName(user)} te envió una solicitud de amistad`;
+      toast(text);
+      if (useAuth.getState().user?.status !== 'DND') desktopNotice({ title: 'ezyDC', body: text, tag: `friend:${user.id}`, onOpen: () => void go.current('/amigos') });
     });
     s.on('CHANNEL_ACK', (p) => {
       localAck(p.channelId, p.messageId);

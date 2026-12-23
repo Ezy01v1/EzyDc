@@ -1,9 +1,10 @@
 import type { UserSelf } from '@ezydc/shared';
-import { lazy, type ReactNode, Suspense, useEffect } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useMatches } from 'react-router';
 import type { AppPage } from './features/app/AppLayout';
+import { Connecting } from './components/Connecting';
 import { Splash } from './components/Splash';
-import { api, ApiError } from './lib/api';
+import { type BootPhase, bootSession } from './lib/boot';
 import { lastUser, rememberUser, startOfflineCache } from './lib/offline';
 import { registerServiceWorker, syncPush } from './lib/push';
 import { queryClient } from './lib/queryClient';
@@ -74,20 +75,31 @@ export function App() {
   const status = useAuth((s) => s.status);
   const setUser = useAuth((s) => s.setUser);
 
+  const [phase, setPhase] = useState<BootPhase>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((n) => n + 1);
+
   useEffect(() => {
+    const abort = new AbortController();
     // Con un tope de 1 s la caché local nunca retrasa el arranque de forma apreciable.
     const withCache = (u: UserSelf) =>
       Promise.race([startOfflineCache(queryClient, u.id), new Promise((r) => setTimeout(r, 1000))]).then(() => setUser(u));
-    api<UserSelf>('/auth/me')
-      .then(withCache)
-      .catch((e) => {
-        // Sin red (no un 401): abrir con lo guardado de la última cuenta; el socket reconectará.
-        const cached = lastUser();
-        if (!(e instanceof ApiError) && cached) void withCache(cached);
-        else setUser(null);
-      });
-  }, [setUser]);
+    void bootSession({ cached: lastUser(), onPhase: setPhase, signal: abort.signal }).then((result) => {
+      if (abort.signal.aborted) return;
+      if (result === 'offline') setPhase('offline');
+      else if (result) void withCache(result);
+      else setUser(null);
+    });
+    return () => abort.abort();
+  }, [setUser, attempt]);
 
-  if (status === 'loading') return <Splash />;
+  // Al volver la conexión se reintenta sin tener que pulsar nada.
+  useEffect(() => {
+    if (phase !== 'offline') return;
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [phase]);
+
+  if (status === 'loading') return phase === 'loading' ? <Splash /> : <Connecting offline={phase === 'offline'} onRetry={retry} />;
   return <RouterProvider router={router} />;
 }

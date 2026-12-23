@@ -125,4 +125,16 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - La rama temporal `codex-redesign-review` caduca automáticamente el 24/11/2026 a las 17:00 (Tegucigalpa). Las cuentas de revisión existen solo en esa rama. Los e2e limpian sus propios datos al terminar.
 
 ## Despliegue
-- [ ] Desplegar en Railway + Vercel + Upstash (ver [docs/07-despliegue.md](docs/07-despliegue.md)).
+- [x] Preparado para Vercel (web) y Render (servidor), ruta elegida por el usuario el 23/12/2026: `render.yaml`, `apps/web/vercel.json` y guía [docs/08-publicar-paso-a-paso.md](docs/08-publicar-paso-a-paso.md). Las dos compilaciones simuladas en una copia limpia, contra PostgreSQL local.
+- [ ] Publicar: el usuario crea las cuentas de Render y Vercel y pega las variables. Después, corregir `CORS_ORIGINS`, el CORS de R2 y, si Render da otra dirección, `vercel.json` y `VITE_WS_URL`.
+- [ ] Ya publicado, comprobar qué IP ve el servidor detrás de Vercel y Render: hoy el límite de intentos de quien no ha entrado puede compartirse entre varias personas. Suficiente para un grupo pequeño.
+- [x] Registro solo con código (`REGISTRATION_CODE`; vacío = abierto). Pantallas `23`, `24` y `25` creadas en Stitch antes de programarlas.
+- [x] Pantalla «Conectando…» mientras el servidor despierta y «No podemos conectar» sin internet. Antes, un fallo del servidor mostraba el acceso como si no hubiera sesión.
+- [x] Solicitudes de amistad en vivo, con aviso (antes tardaban hasta 15 s y solo con Amigos abierto).
+
+## Programa de Windows (`apps/desktop`)
+- [x] Hecho con Electron 45: ventana propia, icono junto al reloj, avisos de Windows, selector de pantalla propio, página sin conexión y actualización desde GitHub Releases. Probado empaquetado en Windows 10: registro, compartir a 1080p30, micrófono, cerrar y reabrir. El sonido compartido excluye el de la llamada (medido con un tono).
+- [ ] Generar el instalador definitivo: necesita la dirección de Vercel en `appUrl`. Subirlo a GitHub Releases.
+- [ ] Llamada real entre dos personas desde el programa, con pantalla y sonido.
+- [ ] Pulsar para hablar solo funciona con la ventana delante; para usarlo dentro de un juego hace falta escuchar la tecla en todo Windows.
+- [ ] Firma del instalador para quitar el aviso de Windows (de pago; más adelante).

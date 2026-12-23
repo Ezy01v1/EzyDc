@@ -1,0 +1,27 @@
+// Empaqueta el programa. Dirección de la web: EZYDC_APP_URL o "appUrl" de package.json.
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { build } from 'esbuild';
+
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+const installer = process.argv.includes('--installer');
+const url = process.env.EZYDC_APP_URL || pkg.appUrl || (installer ? '' : 'http://localhost:5300');
+if (!url) throw new Error('Falta la dirección de la web: rellena "appUrl" en apps/desktop/package.json o define EZYDC_APP_URL.');
+if (installer && new URL(url).protocol !== 'https:' && !process.env.EZYDC_ALLOW_HTTP) throw new Error('El instalador necesita una dirección https://');
+
+rmSync('dist', { recursive: true, force: true });
+mkdirSync('dist');
+await build({
+  entryPoints: ['src/main.ts', 'src/preload.ts'],
+  outdir: 'dist',
+  bundle: true,
+  minify: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  external: ['electron'],
+  define: { __APP_URL__: JSON.stringify(url), __VERSION__: JSON.stringify(pkg.version) },
+});
+copyFileSync('src/offline.html', 'dist/offline.html');
+copyFileSync('build/icon.png', 'dist/icon.png');
+copyFileSync('build/tray.png', 'dist/tray.png');
+console.log(`Programa preparado para ${url}`);

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>ezyDC</title>
+    <style>
+      body { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; background: #0f1113; color: #eceeed; font: 16px/1.5 'Segoe UI', sans-serif; text-align: center; }
+      h1 { margin: 8px 0 0; font-size: 24px; }
+      p { max-width: 22rem; margin: 0; color: #b9c4c0; }
+      a { margin-top: 12px; padding: 10px 20px; border-radius: 10px; background: #14b8a6; color: #04211d; font-weight: 600; text-decoration: none; }
+      a:focus-visible { outline: 2px solid #eceeed; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><path fill="#14b8a6" d="M9 29A6 6 0 0 1 21 29V37A1.75 1.75 0 0 0 24.5 37V21.5A6 6 0 0 1 36.5 21.5V41A6 6 0 0 1 30.5 47H26L15.6 56.2A1.6 1.6 0 0 1 13 55V46.2A9 9 0 0 1 9 38.7ZM40 15.5A6 6 0 0 1 52 15.5V38.5A6 6 0 0 1 40 38.5Z" /><circle cx="56.5" cy="7" r="3.9" fill="#fff" /></svg>
+    <h1>No podemos conectar</h1>
+    <p>Revisa tu conexión a internet e inténtalo de nuevo.</p>
+    <a id="retry" href="#">Reintentar</a>
+    <script>
+      const home = new URLSearchParams(location.search).get('home');
+      const retry = document.getElementById('retry');
+      retry.href = home;
+      addEventListener('online', () => location.assign(home));
+      setTimeout(() => location.assign(home), 15000);
+    </script>
+  </body>
+</html>

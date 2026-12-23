@@ -21,6 +21,7 @@ class PublicConfigController {
       cdnUrl: this.storage.publicBase,
       maxUploadBytes: MAX_ATTACHMENT_BYTES,
       vapidPublicKey: this.cfg.VAPID_PUBLIC_KEY && this.cfg.VAPID_PRIVATE_KEY ? this.cfg.VAPID_PUBLIC_KEY : null,
+      registrationCodeRequired: !!this.cfg.REGISTRATION_CODE,
     };
   }
 }

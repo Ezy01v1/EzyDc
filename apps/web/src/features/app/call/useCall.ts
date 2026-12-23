@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConnectionState, type LocalTrackPublication, Room, RoomEvent, Track, type TrackPublication, VideoPresets } from 'livekit-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../../lib/api';
+import { desktop } from '../../../lib/desktop';
 import { displayName } from '../../../lib/format';
 import { isTyping, MicPipeline, micCaptureKey } from '../../../lib/mic';
 import { qk } from '../../../lib/queryClient';
@@ -45,6 +46,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const [blockedAudio, setBlockedAudio] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** Programa de Windows: ventana abierta para elegir qué compartir. */
+  const [picking, setPicking] = useState<((choice: { id: string; audio: boolean } | null) => void) | null>(null);
 
   const { data: members } = useQuery({ queryKey: qk.members(serverId), queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`), staleTime: 60_000 });
   const names = useMemo(() => new Map((members?.items ?? []).map((m) => [m.user.id, m.user])), [members]);
@@ -192,12 +195,21 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const toggleScreen = () => {
     if (preview) return setScreenOn((v) => !v);
     void act(async (room) => {
-      const { screen, screenPriority, screenAudio } = latest.current;
+      const { screen, screenPriority } = latest.current;
+      let { screenAudio } = latest.current;
       const q = screenQuality(screen);
+      if (desktop && !room.localParticipant.isScreenShareEnabled) {
+        const choice = await new Promise<{ id: string; audio: boolean } | null>((resolve) => setPicking(() => resolve));
+        setPicking(null);
+        if (!choice || !isCurrent(room)) return;
+        await desktop.chooseSource(choice.id, choice.audio);
+        screenAudio = choice.audio;
+      }
       try {
         await room.localParticipant.setScreenShareEnabled(
           !room.localParticipant.isScreenShareEnabled,
-          { audio: screenAudio, contentHint: screenPriority, resolution: { width: q.width, height: q.height, frameRate: q.fps } },
+          // Sin el propio audio de la llamada: si no, los demás se oirían a sí mismos.
+          { audio: screenAudio && { restrictOwnAudio: true }, contentHint: screenPriority, resolution: { width: q.width, height: q.height, frameRate: q.fps } },
           { screenShareEncoding: { maxBitrate: q.bitrate, maxFramerate: q.fps }, degradationPreference: screenPriority === 'motion' ? 'maintain-framerate' : 'maintain-resolution' },
         );
       } catch (e) {
@@ -291,7 +303,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
-    micOn, talking, ptt, cameraOn, screenOn, deafened, volumes, blockedAudio,
+    micOn, talking, ptt, cameraOn, screenOn, deafened, volumes, blockedAudio, picking,
     toggleMic, toggleCamera, toggleScreen, toggleDeafen, setVolume,
     startAudio: () => void roomRef.current?.startAudio().catch(() => setError('No se pudo activar el sonido')),
     retry: () => void join(),

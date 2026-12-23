@@ -173,13 +173,13 @@ export class MessagesService {
         channelId,
         messageId: msg.id,
       });
-      if (this.push.enabled) void this.sendPush(dto, meta.serverId, mentions.notify);
+      void this.sendNotice(dto, meta.serverId, mentions.notify).catch(() => {});
     }
     return dto;
   }
 
   /** Texto legible para la notificación: menciones con nombre, emojis como :nombre:, sin markdown. */
-  private async sendPush(m: MessageDto, serverId: string | null, userIds: string[]): Promise<void> {
+  private async sendNotice(m: MessageDto, serverId: string | null, userIds: string[]): Promise<void> {
     const ch = await this.prisma.channel.findUnique({
       where: { id: m.channelId },
       select: { name: true, type: true, parentId: true, server: { select: { name: true } } },
@@ -201,10 +201,13 @@ export class MessagesService {
       : ch?.type === 'GROUP_DM'
         ? `${author} en ${ch.name ?? 'un grupo'}`
         : author;
+    const url = ch?.type === 'THREAD' && ch.parentId ? `/channels/${serverId}/${ch.parentId}?thread=${m.channelId}` : `/channels/${serverId ?? '@me'}/${m.channelId}`;
+    this.realtime.emit(userIds.map(room.user), 'NOTICE', { serverId, channelId: m.channelId, title, body, url });
+    // Push solo a quien no tiene la app abierta (lo decide PushService).
     this.push.notify(userIds, { channelId: m.channelId, serverId }, {
       title,
       body,
-      url: ch?.type === 'THREAD' && ch.parentId ? `/channels/${serverId}/${ch.parentId}?thread=${m.channelId}` : `/channels/${serverId ?? '@me'}/${m.channelId}`,
+      url,
       tag: m.channelId,
       icon: m.author?.avatarUrl ?? undefined,
     });

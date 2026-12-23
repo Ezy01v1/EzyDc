@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { hash, verify } from '@node-rs/argon2';
 import type { LoginInput, RegisterInput, UserSelf } from '@ezydc/shared';
 import { Prisma, type User } from '@prisma/client';
+import { safeEqual } from '../common/csrf.middleware';
 import { toUserSelf } from '../common/mappers';
 import { UUID_RE } from '../common/random';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -38,6 +39,9 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput, meta: ClientMeta): Promise<{ user: UserSelf; tokens: Tokens }> {
+    // Antes que nada: sin el código no se revela si el correo o el nombre ya existen.
+    const required = this.cfg.REGISTRATION_CODE;
+    if (required && !safeEqual(required, input.code ?? '')) throw new ForbiddenException('El código no es correcto');
     const passwordHash = await hash(input.password, ARGON);
     try {
       const user = await this.prisma.user.create({

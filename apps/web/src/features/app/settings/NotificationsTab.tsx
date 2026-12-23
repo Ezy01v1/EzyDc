@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../../components/Icon';
 import { FieldError } from '../modals/AddServerModal';
-import { SettingsHeader, Toggle } from './SettingsShell';
+import { desktop, useDesktopNotices } from '../../../lib/desktop';
+import { SettingsHeader, SwitchRow, Toggle } from './SettingsShell';
 import { disablePush, enablePush, getPushState, type PushState } from '../../../lib/push';
 
 const TEXT: Record<PushState, string> = {
@@ -12,7 +13,22 @@ const TEXT: Record<PushState, string> = {
   unconfigured: 'El servidor no tiene configuradas las notificaciones push (faltan las claves VAPID).',
 };
 
-export function NotificationsTab() {
+export const NotificationsTab = () => (desktop ? <DesktopNotices /> : <PushNotices />);
+
+function DesktopNotices() {
+  const { on, set } = useDesktopNotices();
+  return (
+    <>
+      <SettingsHeader title="Notificaciones">Cómo y cuándo te avisamos fuera de la app.</SettingsHeader>
+      <section className="card settings-card">
+        <SwitchRow title="Avisos de Windows" checked={on} onChange={set}>Menciones, mensajes directos y solicitudes de amistad cuando ezyDC no está delante.</SwitchRow>
+      </section>
+      <p className="notice"><Icon name="info" />Los canales y comunidades que silencies no avisan. Tampoco avisamos si tu estado es «No molestar».</p>
+    </>
+  );
+}
+
+function PushNotices() {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

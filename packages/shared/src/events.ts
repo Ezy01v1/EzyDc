@@ -1,4 +1,4 @@
-import type { ChannelDto, EmbedDto, MemberDto, MessageDto, PresenceStatus } from './types';
+import type { ChannelDto, EmbedDto, MemberDto, MessageDto, PresenceStatus, UserPublic } from './types';
 
 /**
  * Contrato del gateway Socket.IO.
@@ -27,6 +27,10 @@ export interface ServerToClientEvents {
   CHANNEL_ACTIVITY: (p: { serverId: string | null; channelId: string; messageId: string; authorId: string }) => void;
   /** Te han mencionado (o es un DM): +1 al contador de ese canal. Sala user:*. */
   MENTION_CREATE: (p: { serverId: string | null; channelId: string; messageId: string }) => void;
+  /** Texto del aviso de esa mención o DM, para mostrarlo fuera de la ventana. Sala user:*. */
+  NOTICE: (p: { serverId: string | null; channelId: string; title: string; body: string; url: string }) => void;
+  /** Solicitud de amistad recibida, aceptada o retirada. `type` null = ya no hay relación. Sala user:*. */
+  RELATIONSHIP_UPDATE: (p: { user: UserPublic; type: 'PENDING_INCOMING' | 'FRIEND' | null }) => void;
   /** Leíste un canal en otra pestaña/dispositivo. Sala user:*. */
   CHANNEL_ACK: (p: { channelId: string; messageId: string }) => void;
   /** Cambió tu lista de DMs (nuevo grupo, te añadieron o saliste). Sala user:*. */

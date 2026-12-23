@@ -1,5 +1,7 @@
 # 7. Despliegue (sin Docker, Nginx ni PM2)
 
+> Ruta elegida: [Vercel + Render, paso a paso](08-publicar-paso-a-paso.md). Esta guía queda como referencia para varios servidores con Redis.
+
 Topología: **Vercel/Netlify** (estáticos + rewrite `/api`) → **Railway/Render** (NestJS) → **Neon/Supabase** + **Upstash** (+ LiveKit Cloud y R2 en fases 3–4).
 
 Gracias al rewrite, el navegador ve la API en el **mismo origen** que la web: las cookies funcionan con `SameSite=Lax` y no hace falta CORS para HTTP. El WebSocket va directo al backend con un token efímero.

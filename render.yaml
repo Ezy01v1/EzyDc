@@ -1,0 +1,43 @@
+# Servidor de ezyDC en Render (plan gratuito). Render lo lee en New → Blueprint.
+# Las variables con sync: false se escriben en el panel de Render, nunca aquí.
+services:
+  - type: web
+    name: ezydc-api
+    runtime: node
+    plan: free
+    # La misma zona que la base de datos de Neon (oregon, ohio, virginia, frankfurt o singapore).
+    region: virginia
+    branch: main
+    # --prod=false: hacen falta las herramientas de compilación aunque NODE_ENV sea production.
+    # El plan gratuito no tiene «pre-deploy», así que las migraciones van aquí.
+    buildCommand: pnpm install --frozen-lockfile --prod=false --filter "@ezydc/api..." && pnpm --filter @ezydc/shared build && pnpm --filter @ezydc/api build && pnpm --filter @ezydc/api db:deploy
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/health
+    buildFilter:
+      paths: [apps/api/**, packages/shared/**, pnpm-lock.yaml, render.yaml]
+    envVars:
+      - { key: NODE_VERSION, value: '24' }
+      - { key: NODE_ENV, value: production }
+      - { key: COOKIE_SECURE, value: 'true' }
+      - { key: COOKIE_SAMESITE, value: lax }
+      - { key: JWT_ACCESS_SECRET, generateValue: true }
+      - { key: METRICS_TOKEN, generateValue: true }
+      # Dirección de la web en Vercel, sin / al final.
+      - { key: CORS_ORIGINS, sync: false }
+      # Código que pides para crear cuenta. Vacío = registro abierto a cualquiera.
+      - { key: REGISTRATION_CODE, sync: false }
+      - { key: DATABASE_URL, sync: false }
+      - { key: DIRECT_URL, sync: false }
+      # La misma que en apps/api/.env: si cambia, quien use 2FA no podrá entrar.
+      - { key: TOTP_ENCRYPTION_KEY, sync: false }
+      - { key: LIVEKIT_URL, sync: false }
+      - { key: LIVEKIT_API_KEY, sync: false }
+      - { key: LIVEKIT_API_SECRET, sync: false }
+      - { key: R2_ACCOUNT_ID, sync: false }
+      - { key: R2_ACCESS_KEY_ID, sync: false }
+      - { key: R2_SECRET_ACCESS_KEY, sync: false }
+      - { key: R2_BUCKET, sync: false }
+      - { key: R2_PUBLIC_URL, sync: false }
+      - { key: VAPID_PUBLIC_KEY, sync: false }
+      - { key: VAPID_PRIVATE_KEY, sync: false }
+      - { key: VAPID_SUBJECT, sync: false }

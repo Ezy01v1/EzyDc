@@ -13,6 +13,8 @@ const { previewText } = require('../dist/overview/overview.service');
 const { MessagesService } = require('../dist/messages/messages.service');
 const { CleanupService } = require('../dist/storage/cleanup.service');
 const { PermissionsService } = require('../dist/core/permissions.service');
+const { AuthService } = require('../dist/auth/auth.service');
+const { RelationshipsService } = require('../dist/users/relationships.service');
 const { ThreadsService } = require('../dist/threads/threads.service');
 const { assertSafeUrl, isBlockedIp, safeFetch } = require('../dist/previews/safe-fetch');
 
@@ -138,4 +140,32 @@ test('message previews hide internal markup and stay on one short line', () => {
   assert.equal(previewText(`<@${id}> <@&${id}>`, new Map()), '@usuario @rol');
   const long = previewText('😀'.repeat(400), new Map());
   assert.ok(long.endsWith('…') && !long.includes('\uFFFD') && [...long].length < 400);
+});
+test('registration code is checked before anything else', async () => {
+  let created = 0;
+  const prisma = { user: { create: async () => { created++; throw new Error('stop'); } } };
+  const service = (REGISTRATION_CODE) => new AuthService(prisma, {}, {}, { REGISTRATION_CODE });
+  const input = { email: 'a@example.test', username: 'ana', password: 'una-clave-larga' };
+  for (const code of [undefined, '', 'malo', 'amigos-2027 ']) await assert.rejects(service('amigos-2027').register({ ...input, code }, {}), { status: 403 });
+  assert.equal(created, 0);
+  await assert.rejects(service('amigos-2027').register({ ...input, code: 'amigos-2027' }, {}), /stop/);
+  await assert.rejects(service(undefined).register(input, {}), /stop/);
+  assert.equal(created, 2);
+});
+test('friend events tell the other person what changed, but never reveal a block', async () => {
+  const run = async (action, own, other) => {
+    const sent = [];
+    const row = (type) => (type ? { type } : null);
+    const tx = { $queryRaw: async () => [{ id: 'a' }, { id: 'b' }], relationship: { findUnique: async ({ where }) => row(where.userId_targetId.userId === 'a' ? own : other), upsert: async () => {}, deleteMany: async () => {}, create: async () => {} } };
+    const prisma = { $transaction: (fn) => fn(tx), user: { findUniqueOrThrow: async () => ({ id: 'a' }) } };
+    await new RelationshipsService(prisma, {}, { emit: (room, event, p) => sent.push([room, event, p.type]) }).change('a', 'b', action);
+    return sent;
+  };
+  assert.deepEqual(await run('request', null, null), [['user:b', 'RELATIONSHIP_UPDATE', 'PENDING_INCOMING']]);
+  assert.deepEqual(await run('request', 'PENDING_OUTGOING', 'PENDING_INCOMING'), []);
+  assert.deepEqual(await run('accept', 'PENDING_INCOMING', 'PENDING_OUTGOING'), [['user:b', 'RELATIONSHIP_UPDATE', 'FRIEND']]);
+  assert.deepEqual(await run('remove', 'FRIEND', 'FRIEND'), [['user:b', 'RELATIONSHIP_UPDATE', null]]);
+  assert.deepEqual(await run('block', 'FRIEND', 'FRIEND'), await run('remove', 'FRIEND', 'FRIEND'));
+  assert.deepEqual(await run('block', null, null), []);
+  assert.deepEqual(await run('block', null, 'BLOCKED'), []);
 });
