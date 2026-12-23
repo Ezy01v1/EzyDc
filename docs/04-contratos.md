@@ -107,3 +107,32 @@ Conexión: `io(WS_URL, { transports: ['websocket'], auth: { token } })` con el t
 1. Socket.IO reintenta con backoff exponencial + jitter (1 s → 15 s) y pide un token nuevo en cada intento.
 2. Al reconectar, el cliente vuelve a suscribirse al canal visible y pide `GET /channels/:id/messages?after=<último id>`: solo lo que se perdió.
 3. Los demás canales cacheados se descartan y se recargan al abrirlos (más barato que sincronizarlos todos).
+
+## Ampliaciones del 22/11/2026
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/auth/sessions` | Sesiones activas sin hashes ni secretos; identifica la actual |
+| DELETE | `/auth/sessions/:id` | Revoca una sesión propia y desconecta sus sockets |
+| POST | `/auth/sessions/revoke-others` | Conserva la sesión actual |
+| POST | `/auth/password` | Contraseña actual, nueva y código 2FA si está activo; cierra otras sesiones |
+| GET / POST | `/users/me/relationships` | Lista de relaciones / solicitud por `username` |
+| PUT | `/users/me/relationships/:id` | `action`: request, accept, block o remove |
+| PATCH | `/channels/:id/group` | Renombrar grupo (`name`) |
+| POST | `/channels/:id/sync-permissions` | Copia los overrides de la categoría tras validar permisos |
+| GET | `/users/me/mentions` | Menciones visibles, cursor `before` y `limit` |
+| GET | `/channels/:id/messages/:messageId/reactions/:emoji` | Usuarios paginados por reacción |
+| GET | `/previews/images/:messageId/:index` | Proxy de imagen raster con acceso al mensaje y validación SSRF |
+| GET / POST | `/channels/:id/threads` | Hasta 200 hilos visibles / crear con `messageId` y `name` |
+| GET / PATCH | `/threads/:id` | Detalle y permisos / cambiar `archived` |
+
+`POST /auth/2fa/enable` admite `revokeOtherSessions` (boolean). Los access JWT y tokens de socket llevan `sid` y se validan contra una sesión no revocada.
+
+`channel:subscribe` admite `{ channelId, slot?: 'main' | 'thread' }`: cada slot mantiene un canal, permitiendo el principal y el hilo simultáneamente. Los hilos heredan los permisos actuales del padre; escribir exige `SEND_MESSAGES_IN_THREADS` y que no estén archivados. Se archivan tras 24 h sin actividad, revisadas cada cinco minutos; reabrir inicia un nuevo periodo.
+
+## Imágenes del perfil
+
+- `POST /users/me/images/:kind/uploads`: `kind` es `avatar` o `banner`; recibe `{contentType,size}` (PNG/JPG/WebP, hasta 2 MB) y devuelve el vale de subida firmado existente.
+- `PUT /users/me/images/:kind`: recibe `{uploadId}`; consume un vale del usuario y tipo correctos una sola vez, verifica el tamaño almacenado y devuelve `UserSelf`.
+- `DELETE /users/me/images/:kind`: quita la referencia y devuelve `UserSelf`. Las versiones sin referencias se recogen con la limpieza diferida de `profiles/`.
+- `GET /users/:id` incluye `bannerUrl` además de los datos públicos de perfil.

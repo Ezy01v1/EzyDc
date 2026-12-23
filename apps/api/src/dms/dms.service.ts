@@ -78,7 +78,14 @@ export class DmsService {
     if (ch.participants.some((p) => p.userId === userId)) return toDmDto(ch, me);
     if (ch.participants.length >= MAX_GROUP) throw new BadRequestException(`Un grupo admite como máximo ${MAX_GROUP} personas`);
     await this.assertShareServer(me, [userId]);
-    await this.prisma.dmParticipant.create({ data: { channelId, userId } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM channels WHERE id = ${channelId}::uuid FOR UPDATE`;
+      const participants = await tx.dmParticipant.findMany({ where: { channelId }, select: { userId: true } });
+      if (!participants.some((p) => p.userId === me)) throw new NotFoundException('Conversación no encontrada');
+      if (participants.some((p) => p.userId === userId)) return;
+      if (participants.length >= MAX_GROUP) throw new BadRequestException(`Un grupo admite como máximo ${MAX_GROUP} personas`);
+      await tx.dmParticipant.create({ data: { channelId, userId } });
+    });
     const updated = await this.prisma.channel.findUniqueOrThrow({ where: { id: channelId }, include: dmInclude });
     this.realtime.emit(updated.participants.map((p) => room.user(p.userId)), 'DM_CHANNELS_UPDATE', { channelId });
     return toDmDto(updated, me);
@@ -112,13 +119,16 @@ export class DmsService {
 
   /** Personas con las que compartes servidor (para iniciar DMs). */
   async contacts(me: string): Promise<UserPublic[]> {
-    const rows = await this.prisma.member.findMany({
-      where: { userId: { not: me }, server: { members: { some: { userId: me } } } },
-      distinct: ['userId'],
-      select: { user: { select: userPublicSelect } },
+    const blocked = await this.prisma.relationship.findMany({ where: { type: 'BLOCKED', OR: [{ userId: me }, { targetId: me }] }, select: { userId: true, targetId: true } });
+    return this.prisma.user.findMany({
+      where: { id: { notIn: [me, ...blocked.map((r) => r.userId === me ? r.targetId : r.userId)] }, OR: [
+        { memberships: { some: { server: { members: { some: { userId: me } } } } } },
+        { relatedBy: { some: { userId: me, type: 'FRIEND' } } },
+      ] },
+      select: userPublicSelect,
+      orderBy: { username: 'asc' },
       take: 200,
     });
-    return rows.map((r) => r.user).sort((a, b) => a.username.localeCompare(b.username));
   }
 
   private async getGroup(channelId: string, me: string): Promise<DmRow> {
@@ -132,13 +142,23 @@ export class DmsService {
   }
 
   private async assertShareServer(me: string, ids: string[]): Promise<void> {
+    const blocked = await this.prisma.relationship.count({ where: { type: 'BLOCKED', OR: [{ userId: me, targetId: { in: ids } }, { targetId: me, userId: { in: ids } }] } });
+    if (blocked) throw new ForbiddenException('No puedes abrir una conversación con estas personas');
     const shared = await this.prisma.member.findMany({
       where: { userId: { in: ids }, server: { members: { some: { userId: me } } } },
       distinct: ['userId'],
       select: { userId: true },
     });
-    if (shared.length !== ids.length) {
+    const friends = await this.prisma.relationship.findMany({ where: { userId: me, targetId: { in: ids }, type: 'FRIEND' }, select: { targetId: true } });
+    const allowed = new Set([...shared.map((m) => m.userId), ...friends.map((r) => r.targetId)]);
+    if (allowed.size !== ids.length) {
       throw new ForbiddenException('Solo puedes escribir a personas con las que compartes un servidor');
     }
+  }
+
+  async rename(me: string, channelId: string, name: string) {
+    const ch = await this.getGroup(channelId, me);
+    await this.prisma.channel.update({ where: { id: channelId }, data: { name } });
+    this.realtime.emit(ch.participants.map((p) => room.user(p.userId)), 'DM_CHANNELS_UPDATE', { channelId });
   }
 }

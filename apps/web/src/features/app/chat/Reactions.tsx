@@ -1,5 +1,7 @@
-import type { ReactionDto } from '@ezydc/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import type { ReactionDto, UserPublic, Page } from '@ezydc/shared';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { Modal } from '../../../components/Modal';
+import { displayName } from '../../../lib/format';
 import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../../lib/api';
@@ -39,10 +41,12 @@ export function ReactionBar({
   serverId: string | null;
 }) {
   const qc = useQueryClient();
+  const [viewing, setViewing] = useState<ReactionDto | null>(null);
   if (!reactions.length) return null;
   return (
     <div className="mt-1 flex flex-wrap gap-1">
       {reactions.map((r) => (
+        <div key={r.emoji} className="flex items-center">
         <button
           key={r.emoji}
           type="button"
@@ -54,12 +58,29 @@ export function ReactionBar({
           }`}
         >
           {r.url ? <img src={r.url} alt={r.name} className="h-4 w-4 object-contain" /> : <span>{r.emoji}</span>}
-          <span className="text-xs font-semibold text-fg-muted tabular-nums">{r.count}</span>
         </button>
+        <button className="px-1 text-xs text-fg-muted" aria-label={`Ver quién reaccionó con ${r.name ?? r.emoji}`} onClick={() => setViewing(r)}>{r.count}</button>
+        </div>
       ))}
       {canReact && <AddReactionButton channelId={channelId} messageId={messageId} serverId={serverId} small />}
+      {viewing && createPortal(<ReactionUsers channelId={channelId} messageId={messageId} reaction={viewing} onClose={() => setViewing(null)} />, document.body)}
     </div>
   );
+}
+
+function ReactionUsers({ channelId, messageId, reaction, onClose }: { channelId: string; messageId: string; reaction: ReactionDto; onClose: () => void }) {
+  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: ['reaction-users', messageId, reaction.emoji],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api<Page<UserPublic>>(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(reaction.emoji)}?limit=50${pageParam ? `&after=${pageParam}` : ''}`),
+    getNextPageParam: (p) => p.next ?? undefined,
+  });
+  return <Modal title={`Reacciones: ${reaction.name ?? reaction.emoji}`} onClose={onClose}>
+    {isPending && <p>Cargando…</p>}{error && <p role="alert">{error.message}</p>}
+    <ul className="max-h-72 overflow-y-auto">{data?.pages.flatMap((p) => p.items).map((u) => <li key={u.id} className="py-1">{displayName(u)}</li>)}</ul>
+    {hasNextPage && <button className="btn-ghost" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>Cargar más</button>}
+    <button className="btn-ghost mt-3" onClick={onClose}>Cerrar</button>
+  </Modal>;
 }
 
 /** Botón que abre el selector (lazy) en un portal: las filas virtualizadas usan transform y lo recortarían. */

@@ -7,6 +7,7 @@ import { lastUser, rememberUser, startOfflineCache } from './lib/offline';
 import { registerServiceWorker, syncPush } from './lib/push';
 import { queryClient } from './lib/queryClient';
 import { useAuth } from './stores/auth';
+import './stores/appearance';
 
 // Code splitting por ruta: el login no descarga la app y viceversa.
 const LoginPage = lazy(() => import('./features/auth/LoginPage'));
@@ -17,7 +18,7 @@ const InvitePage = lazy(() => import('./features/invite/InvitePage'));
 function RequireAuth({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const loc = useLocation();
-  if (status === 'anon') return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (status === 'anon') return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   return <>{children}</>;
 }
 

@@ -2,6 +2,7 @@ import { type ChannelDto, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, type MessageDto
 import { useQueryClient } from '@tanstack/react-query';
 import { type ClipboardEvent, type DragEvent, type KeyboardEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from '../../../components/Avatar';
+import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api';
 import { encodeEmojis, useMyEmojis } from '../../../lib/emoji';
 import { displayName } from '../../../lib/format';
@@ -42,7 +43,7 @@ interface PendingFile {
 export function Composer({ channel, placeholderName, disabled }: { channel: ChannelDto; placeholderName: string; disabled: boolean }) {
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
-  const replyTo = useLive((s) => s.replyTo);
+  const replyTo = useLive((s) => s.replyTo?.channelId === channel.id ? s.replyTo : null);
   const ctx = useChatContext();
   const { data: emojis = [] } = useMyEmojis();
   const [text, setText] = useState('');
@@ -395,7 +396,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
               onClick={() => fileInput.current?.click()}
               className="grid h-12 w-11 shrink-0 place-items-center text-xl text-fg-muted hover:text-fg"
             >
-              ⊕
+              <Icon name="plus" size={21} />
             </button>
             <input
               ref={fileInput}
@@ -424,7 +425,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
           disabled={disabled}
           rows={Math.min(10, text.split('\n').length)}
           maxLength={4000}
-          placeholder={disabled ? 'No tienes permiso para enviar mensajes aquí' : `Enviar mensaje a ${placeholderName}`}
+          placeholder={disabled ? (channel.archived ? 'Este hilo está archivado. Reábrelo para continuar.' : 'No tienes permiso para enviar mensajes aquí') : `Enviar mensaje a ${placeholderName}`}
           aria-label="Mensaje"
           aria-autocomplete="list"
           className={`block max-h-60 w-full resize-none bg-transparent py-3 pr-2 text-[0.95rem] outline-none placeholder:text-fg-subtle disabled:cursor-not-allowed ${
@@ -442,9 +443,10 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
             onClick={() => setPicker((p) => !p)}
             className="grid h-12 w-11 shrink-0 place-items-center text-xl grayscale hover:grayscale-0"
           >
-            😀
+            <Icon name="smile" size={21} />
           </button>
         )}
+        {!disabled && <button type="button" className="composer-send" aria-label="Enviar mensaje" disabled={busy || (!text.trim() && ready.length === 0)} onClick={() => void send()}><Icon name="send" size={18} /></button>}
       </div>
     </div>
   );

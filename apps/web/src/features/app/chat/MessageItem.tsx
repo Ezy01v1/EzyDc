@@ -134,7 +134,7 @@ export const MessageItem = memo(function MessageItem({
           </div>
         )}
         <Attachments items={m.attachments ?? []} />
-        <Embeds items={m.embeds ?? []} />
+        <Embeds items={m.embeds ?? []} messageId={m.id} />
         {!m.pending && (
           <ReactionBar channelId={m.channelId} messageId={m.id} reactions={m.reactions ?? []} canReact={ctx.canReact} serverId={ctx.serverId} />
         )}
@@ -153,6 +153,7 @@ export const MessageItem = memo(function MessageItem({
             </>
           )}
           <ToolButton label="Responder" onClick={() => useLive.getState().set({ replyTo: m })}>↩</ToolButton>
+          {ctx.canCreateThreads && ctx.openThread && <ToolButton label="Abrir hilo" onClick={() => ctx.openThread?.(m.id)}>🧵</ToolButton>}
           {mine && (
             <ToolButton label="Editar" onClick={startEdit}>
               ✎

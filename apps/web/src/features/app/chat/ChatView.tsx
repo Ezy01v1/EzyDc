@@ -1,5 +1,5 @@
 import type { ChannelDto } from '@ezydc/shared';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { api } from '../../../lib/api';
 import { subscribeChannel } from '../../../lib/socket';
@@ -10,6 +10,7 @@ import { type ChatContext, ChatCtx } from './chatContext';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { TypingIndicator } from './TypingIndicator';
+import { Icon } from '../../../components/Icon';
 
 
 
@@ -25,6 +26,8 @@ export default function ChatView({
   canSend,
   canManageMessages,
   context,
+  headerActions,
+  slot = 'main',
 }: {
   channel: ChannelDto;
   title: string;
@@ -32,6 +35,8 @@ export default function ChatView({
   canSend: boolean;
   canManageMessages: boolean;
   context: ChatContext;
+  headerActions?: ReactNode;
+  slot?: 'main' | 'thread';
 }) {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } = useMessages(channel.id);
   const idx = useReadIndex();
@@ -39,9 +44,12 @@ export default function ChatView({
 
   // Solo este canal recibe payloads completos por el socket.
   useEffect(() => {
-    subscribeChannel(channel.id);
-    return () => useLive.getState().set({ replyTo: null });
-  }, [channel.id]);
+    subscribeChannel(channel.id, slot);
+    return () => {
+      subscribeChannel(null, slot);
+      if (useLive.getState().replyTo?.channelId === channel.id) useLive.getState().set({ replyTo: null });
+    };
+  }, [channel.id, slot]);
 
   const messages = useMemo(() => (data ? [...data.pages].reverse().flat() : []), [data]);
   // Solo las páginas antiguas desplazan el índice; los mensajes nuevos se añaden al final.
@@ -78,19 +86,20 @@ export default function ChatView({
 
   return (
     <ChatCtx.Provider value={context}>
-      <main className="flex min-w-0 flex-1 flex-col bg-surface-2">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-surface-0 px-4 shadow-sm">
+      <main className={`chat-panel ${slot === 'thread' ? 'thread-chat' : ''}`}>
+        <header className="chat-panel-header">
           <button
             className="btn-ghost -ml-2 px-2 py-1 md:hidden"
             aria-label="Canales"
             onClick={() => useLive.getState().set({ mobileSidebar: !useLive.getState().mobileSidebar })}
           >
-            ☰
+            <Icon name="menu" size={17} />
           </button>
           <span className="text-fg-subtle" aria-hidden>
-            {icon}
+            {icon === '#' ? <Icon name="hash" size={18} /> : icon === '📢' ? <Icon name="megaphone" size={18} /> : icon === '🧵' ? <Icon name="thread" size={18} /> : <Icon name={icon === '👥' ? 'users' : 'chat'} size={18} />}
           </span>
           <h1 className="truncate font-semibold">{title}</h1>
+          {headerActions}
           {channel.topic && <p className="hidden truncate border-l border-surface-3 pl-3 text-sm text-fg-muted sm:block">{channel.topic}</p>}
           <button
             className={`btn-ghost ml-auto px-2 py-1 ${muted ? 'text-danger' : ''}`}
@@ -99,7 +108,7 @@ export default function ChatView({
             aria-pressed={muted}
             onClick={() => void toggleMute(channel.id, !muted)}
           >
-            {muted ? '🔕' : '🔔'}
+            <Icon name={muted ? 'muted' : 'bell'} size={18} />
           </button>
         </header>
 
@@ -122,12 +131,12 @@ export default function ChatView({
               computeItemKey={(_, m) => m.nonce ?? m.id}
               components={{
                 Header: () => (
-                  <div className="px-4 pt-6 pb-2">
+                  <div className="chat-history-intro px-4 pt-6 pb-2">
                     {hasNextPage ? (
                       <p className="text-center text-xs text-fg-subtle">{isFetchingNextPage ? 'Cargando…' : ' '}</p>
                     ) : (
                       <>
-                        <h2 className="text-3xl font-bold">
+                        <h2 className="text-xl font-semibold">
                           {context.serverId ? `¡Bienvenido a #${title}!` : title}
                         </h2>
                         <p className="mt-1 text-fg-muted">
@@ -163,7 +172,7 @@ export default function ChatView({
           )}
         </div>
 
-        <div className="relative px-4 pb-5">
+        <div className="composer-container relative px-4 pb-5">
           <TypingIndicator channelId={channel.id} />
           <Composer channel={channel} placeholderName={context.serverId ? `#${title}` : title} disabled={!canSend} />
         </div>

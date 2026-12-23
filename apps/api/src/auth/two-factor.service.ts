@@ -137,6 +137,11 @@ export class TwoFactorService {
     return res.count === 1;
   }
 
+  async assertCode(userId: string, code: string): Promise<void> {
+    const user = await this.getUser(userId);
+    if (!user.totpEnabled || !(await this.verifySecondFactor(user, code))) throw new UnauthorizedException('Código incorrecto');
+  }
+
   private makeBackupCodes(): { codes: string[]; hashes: string[] } {
     const codes = Array.from({ length: BACKUP_COUNT }, () => {
       const raw = randomBytes(6).toString('hex').slice(0, 10); // 40 bits

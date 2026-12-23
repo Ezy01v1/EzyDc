@@ -12,6 +12,7 @@ Monorepo pnpm: **NestJS + Socket.IO + Prisma/PostgreSQL** en el backend, **React
 | [05 · Roadmap](docs/05-roadmap.md) | Fases 1 → 6 |
 | **06 · Levantar en local** | (abajo) |
 | [07 · Despliegue](docs/07-despliegue.md) | Railway/Render + Vercel/Netlify + Neon + Upstash + LiveKit |
+| [08 · Validación](docs/08-validacion.md) | Pruebas, rama aislada y migración de hilos |
 
 ## 6. Levantar la Fase 1 en local
 
@@ -56,6 +57,8 @@ Abre http://localhost:5300, regístrate, crea un servidor y abre un segundo nave
 | `pnpm dev` | Todo en modo desarrollo con recarga |
 | `pnpm build` | Build de producción de los tres paquetes |
 | `pnpm typecheck` | Tipado estricto en todo el monorepo |
+| `pnpm test` | Pruebas automáticas sin base de datos |
+| `pnpm test:e2e` | Integración REST y WebSocket contra una API y base de pruebas aisladas |
 | `pnpm db:migrate` | `prisma migrate dev` (crea/aplica migraciones en local) |
 | `pnpm db:deploy` | `prisma migrate deploy` (producción) |
 | `pnpm --filter @ezydc/api db:studio` | Explorador visual de la BD |

@@ -19,7 +19,7 @@ export function Avatar({
 }) {
   const name = displayName(user);
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className="ezy-avatar relative shrink-0" style={{ width: size, height: size }}>
       {user?.avatarUrl ? (
         <img
           src={user.avatarUrl}

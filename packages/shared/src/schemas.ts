@@ -37,6 +37,10 @@ export type PasswordInput = z.infer<typeof PasswordInput>;
 
 export const CodeInput = z.object({ code: secondFactor });
 export type CodeInput = z.infer<typeof CodeInput>;
+export const EnableTwoFactorInput = CodeInput.extend({ revokeOtherSessions: z.boolean().default(false) });
+export type EnableTwoFactorInput = z.infer<typeof EnableTwoFactorInput>;
+export const ChangePasswordInput = z.object({ password: z.string().min(1).max(128), newPassword: z.string().min(8).max(128), code: secondFactor.optional() });
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
 
 export const DisableTwoFactorInput = z.object({ password: z.string().min(1).max(128), code: secondFactor });
 export type DisableTwoFactorInput = z.infer<typeof DisableTwoFactorInput>;
@@ -50,6 +54,16 @@ export const UpdateProfileInput = z.object({
   status: UserStatusSchema.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
+
+export const ProfileImageKind = z.enum(['avatar', 'banner']);
+export type ProfileImageKind = z.infer<typeof ProfileImageKind>;
+export const MAX_PROFILE_IMAGE_BYTES = 2 * 1024 * 1024;
+export const ProfileImageUploadInput = z.object({
+  contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  size: z.number().int().positive().max(MAX_PROFILE_IMAGE_BYTES),
+});
+export type ProfileImageUploadInput = z.infer<typeof ProfileImageUploadInput>;
+export const SetProfileImageInput = z.object({ uploadId: uuid });
 
 export const CreateServerInput = z.object({
   name: z.string().trim().min(2).max(100),
@@ -201,7 +215,11 @@ export const MENTION_ROLE_RE = /<@&([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export const MENTION_EVERYONE_RE = /(^|[^\w<])@everyone(?!\w)/;
 
 // Gateway
-export const ChannelSubscribeInput = z.object({ channelId: uuid });
+export const ChannelSubscribeInput = z.object({ channelId: uuid, slot: z.enum(['main', 'thread']).optional() });
+export const CreateThreadInput = z.object({ messageId: uuid, name: z.string().trim().min(1).max(100) });
+export type CreateThreadInput = z.infer<typeof CreateThreadInput>;
+export const UpdateThreadInput = z.object({ archived: z.boolean() });
+export type UpdateThreadInput = z.infer<typeof UpdateThreadInput>;
 
 // ───────── Fase 3b: archivos, reacciones, emojis ─────────
 

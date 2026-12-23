@@ -228,6 +228,7 @@ model Channel {
   starterMessageId String?     @unique @map("starter_message_id") @db.Uuid // hilos
   lastMessageId    String?     @map("last_message_id") @db.Uuid // no leídos sin COUNT(*)
   archived         Boolean     @default(false)
+  threadLastActiveAt DateTime?  @map("thread_last_active_at")
   createdAt        DateTime    @default(now()) @map("created_at")
 
   server       Server?               @relation(fields: [serverId], references: [id], onDelete: Cascade)
@@ -242,6 +243,7 @@ model Channel {
 
   @@index([serverId, position])
   @@index([parentId])
+  @@index([type, archived, threadLastActiveAt])
   @@map("channels")
 }
 

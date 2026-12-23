@@ -8,6 +8,7 @@ import { toUserSelf } from '../common/mappers';
 import { UUID_RE } from '../common/random';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { PrismaService } from '../core/prisma.service';
+import { RealtimeService } from '../core/realtime.service';
 
 /** Parámetros argon2id recomendados por OWASP (19 MiB, 2 iteraciones). */
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -32,6 +33,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly realtime: RealtimeService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -88,35 +90,58 @@ export class AuthService {
     if (h !== s.tokenHash) {
       const inGrace =
         s.prevTokenHash === h && s.rotatedAt && Date.now() - s.rotatedAt.getTime() < ROTATION_GRACE_MS;
-      if (inGrace) return { access: this.signAccess(s.userId), refresh: null };
-      await this.prisma.session.updateMany({
-        where: { userId: s.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
+      if (inGrace) return { access: this.signAccess(s.userId, s.id), refresh: null };
+      await this.revokeSessions(s.userId, '');
       throw new UnauthorizedException('Sesión revocada');
     }
 
     const next = randomBytes(32).toString('base64url');
-    await this.prisma.session.update({
-      where: { id: s.id },
+    const rotated = await this.prisma.session.updateMany({
+      where: { id: s.id, tokenHash: h, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { tokenHash: sha256(next), prevTokenHash: s.tokenHash, rotatedAt: new Date(), lastUsedAt: new Date() },
     });
-    return { access: this.signAccess(s.userId), refresh: `${s.id}.${next}` };
+    if (!rotated.count) {
+      const latest = await this.prisma.session.findUnique({ where: { id: s.id } });
+      if (!latest || latest.revokedAt || latest.expiresAt <= new Date() || latest.prevTokenHash !== h || !latest.rotatedAt || Date.now() - latest.rotatedAt.getTime() >= ROTATION_GRACE_MS) throw new UnauthorizedException();
+      return { access: this.signAccess(s.userId, s.id), refresh: null };
+    }
+    return { access: this.signAccess(s.userId, s.id), refresh: `${s.id}.${next}` };
   }
 
   async logout(token: string | undefined): Promise<void> {
-    const sessionId = token?.split('.')[0];
-    if (!sessionId || !UUID_RE.test(sessionId)) return;
-    await this.prisma.session.updateMany({ where: { id: sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+    const [sessionId, secret] = token?.split('.') ?? [];
+    if (!sessionId || !secret || !UUID_RE.test(sessionId)) return;
+    const s = await this.prisma.session.findUnique({ where: { id: sessionId } });
+    if (!s || (s.tokenHash !== sha256(secret) && s.prevTokenHash !== sha256(secret))) return;
+    await this.revokeSessions(s.userId, '', sessionId);
   }
 
   /** JWT de 60 s para el handshake del WebSocket (audiencia distinta: no sirve contra la API). */
-  signSocketToken(userId: string): string {
-    return this.jwt.sign({ sub: userId }, { audience: 'ws', expiresIn: 60 });
+  signSocketToken(userId: string, sessionId: string): string {
+    return this.jwt.sign({ sub: userId, sid: sessionId }, { audience: 'ws', expiresIn: 60 });
   }
 
-  private signAccess(userId: string): string {
-    return this.jwt.sign({ sub: userId }, { audience: 'api', expiresIn: this.cfg.ACCESS_TOKEN_TTL });
+  private signAccess(userId: string, sessionId: string): string {
+    return this.jwt.sign({ sub: userId, sid: sessionId }, { audience: 'api', expiresIn: this.cfg.ACCESS_TOKEN_TTL });
+  }
+
+  async sessions(userId: string, currentId: string) {
+    const rows = await this.prisma.session.findMany({ where: { userId, revokedAt: null, expiresAt: { gt: new Date() } }, orderBy: { lastUsedAt: 'desc' }, select: { id: true, userAgent: true, ip: true, createdAt: true, lastUsedAt: true } });
+    return rows.map((s) => ({ ...s, current: s.id === currentId }));
+  }
+
+  async revokeSessions(userId: string, currentId: string, sessionId?: string): Promise<void> {
+    const rows = await this.prisma.session.findMany({ where: { userId, revokedAt: null, ...(sessionId ? { id: sessionId } : currentId ? { id: { not: currentId } } : {}) }, select: { id: true } });
+    await this.prisma.session.updateMany({ where: { userId, id: { in: rows.map((s) => s.id) } }, data: { revokedAt: new Date() } });
+    for (const s of rows) this.realtime.server?.in(`session:${s.id}`).disconnectSockets(true);
+  }
+
+  async changePassword(userId: string, password: string, newPassword: string, currentId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !(await verify(user.passwordHash, password))) throw new UnauthorizedException('Contraseña incorrecta');
+    const passwordHash = await hash(newPassword, ARGON);
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+    await this.revokeSessions(userId, currentId);
   }
 
   private async issue(userId: string, meta: ClientMeta): Promise<Tokens> {
@@ -130,6 +155,6 @@ export class AuthService {
         ip: meta.ip?.slice(0, 64),
       },
     });
-    return { access: this.signAccess(userId), refresh: `${session.id}.${secret}` };
+    return { access: this.signAccess(userId, session.id), refresh: `${session.id}.${secret}` };
   }
 }

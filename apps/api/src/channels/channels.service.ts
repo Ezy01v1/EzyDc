@@ -69,7 +69,13 @@ export class ChannelsService {
     const meta = await this.perms.assertChannel(channelId, userId, Permission.MANAGE_CHANNELS);
     if (!meta.serverId) throw new BadRequestException('No es un canal de servidor');
     await this.perms.emitToChannelViewers(meta, 'CHANNEL_DELETE', { id: channelId, serverId: meta.serverId });
-    await this.prisma.channel.delete({ where: { id: channelId } });
+    const threads = await this.prisma.channel.findMany({ where: { parentId: channelId, type: 'THREAD' }, select: { id: true } });
+    await this.prisma.$transaction([
+      this.prisma.channel.deleteMany({ where: { parentId: channelId, type: 'THREAD' } }),
+      this.prisma.channel.delete({ where: { id: channelId } }),
+    ]);
+    await Promise.all(threads.map((t) => this.perms.invalidateChannel(t.id)));
+    this.realtime.clearRooms(threads.map((t) => room.channel(t.id)));
     await this.perms.invalidateChannel(channelId);
     this.realtime.clearRooms([room.channel(channelId)]);
   }

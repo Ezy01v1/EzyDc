@@ -57,7 +57,7 @@ export default function MemberList({ serverId }: { serverId: string }) {
   }, [data, presence, server?.roles]);
 
   return (
-    <aside className="hidden w-60 shrink-0 bg-surface-1 lg:block" aria-label="Miembros">
+    <aside className="members-panel hidden shrink-0 lg:block" aria-label="Miembros">
       <Virtuoso
         data={rows}
         className="h-full"

@@ -8,9 +8,11 @@ const supported = () => 'serviceWorker' in navigator && 'PushManager' in window 
 /** Registra el service worker (caché offline + push). En Safari iOS solo funciona instalada en inicio. */
 export function registerServiceWorker(onNavigate: (url: string) => void): void {
   if (!('serviceWorker' in navigator)) return;
-  window.addEventListener('load', () => {
+  const register = () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
+  };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
   // Pulsar una notificación con la app abierta: el SW pide navegar sin recargar.
   navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ type?: string; url?: string }>) => {
     if (e.data?.type === 'navigate' && e.data.url) {

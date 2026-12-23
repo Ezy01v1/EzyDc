@@ -4,11 +4,15 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../stores/auth';
 import { NotificationsTab } from './NotificationsTab';
 import { SettingsShell } from './SettingsShell';
+import { SessionsPanel } from './SessionsPanel';
+import { ACCENTS, FONT_SCALES, useAppearance } from '../../../stores/appearance';
+import { Icon } from '../../../components/Icon';
+import { ProfileImages } from './ProfileImages';
 
-type TabId = 'profile' | 'security' | 'notifications';
+type TabId = 'profile' | 'security' | 'notifications' | 'appearance';
 
-export default function UserSettings({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<TabId>('profile');
+export default function UserSettings({ onClose, initialTab = 'profile' }: { onClose: () => void; initialTab?: TabId }) {
+  const [tab, setTab] = useState<TabId>(initialTab);
   return (
     <SettingsShell
       title="Ajustes de usuario"
@@ -16,16 +20,36 @@ export default function UserSettings({ onClose }: { onClose: () => void }) {
         { id: 'profile', label: 'Perfil' },
         { id: 'security', label: 'Seguridad' },
         { id: 'notifications', label: 'Notificaciones' },
+        { id: 'appearance', label: 'Apariencia' },
       ]}
       active={tab}
       onTab={setTab}
       onClose={onClose}
     >
-      {tab === 'profile' ? <ProfileTab /> : tab === 'security' ? <SecurityTab /> : <NotificationsTab />}
+      {tab === 'profile' ? <ProfileTab /> : tab === 'security' ? <SecurityTab /> : tab === 'appearance' ? <AppearanceTab /> : <NotificationsTab />}
     </SettingsShell>
   );
 }
 
+export function AppearanceTab() {
+  const { accent, theme, customColor, fontScale, setAccent, setTheme, setCustomColor, setFontScale, reset } = useAppearance();
+  return <section className="appearance-settings">
+    <span className="eyebrow">TU COLOR, TU ESPACIO</span>
+    <h1 className="mt-3 text-2xl font-semibold">Apariencia</h1>
+    <p className="mt-3 text-sm text-fg-muted">Los cambios se aplican al instante y se guardan en este dispositivo.</p>
+    <fieldset className="appearance-fieldset"><legend>Tema</legend><div className="appearance-choices">
+      <button className="accent-option" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Oscuro</button>
+      <button className="accent-option" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Claro</button>
+    </div></fieldset>
+    <fieldset className="appearance-fieldset"><legend>Color de acento</legend><div className="appearance-choices">
+      {ACCENTS.map((option) => <button key={option.id} className="accent-option" aria-pressed={accent === option.id} onClick={() => setAccent(option.id)}><span className="accent-swatch" style={{ backgroundColor: option.color }}>{accent === option.id && <Icon name="check" size={21} />}</span><span>{option.label}</span></button>)}
+      <button className="accent-option" aria-pressed={accent === 'custom'} onClick={() => setAccent('custom')}>Personalizado</button>
+    </div><label className="custom-color-label">Elige tu color<input aria-label="Color personalizado" type="color" value={customColor} onChange={(e) => setCustomColor(e.target.value)} /><span>{customColor.toUpperCase()}</span></label><p className="text-xs text-fg-subtle">Ajustamos la luminosidad del acento cuando hace falta para facilitar la lectura.</p></fieldset>
+    <fieldset className="appearance-fieldset"><legend>Tamaño del texto</legend><div className="appearance-choices">{FONT_SCALES.map((scale) => <button key={scale} className="accent-option" aria-pressed={fontScale === scale} onClick={() => setFontScale(scale)}>{Math.round(scale * 100)} %</button>)}</div></fieldset>
+    <div className="appearance-preview"><span className="eyebrow">VISTA PREVIA</span><h2>Una conversación más cerca.</h2><p>Así se ve tu texto con el tema y el color elegidos.</p><span className="appearance-preview-pill"><span className="status-dot" />Tu gente. Tu espacio.</span></div>
+    <button className="btn-ghost mt-5" onClick={reset}>Restablecer apariencia</button>
+  </section>;
+}
 const STATUSES = [
   { v: 'ONLINE', label: '🟢 En línea' },
   { v: 'IDLE', label: '🌙 Ausente' },
@@ -59,6 +83,7 @@ function ProfileTab() {
   return (
     <form onSubmit={onSubmit}>
       <h1 className="mb-6 text-xl font-bold">Perfil</h1>
+      <ProfileImages />
       <Label text="Nombre visible">
         <input name="displayName" className="input" maxLength={32} defaultValue={user.displayName ?? ''} placeholder={user.username} />
       </Label>
@@ -97,6 +122,7 @@ function SecurityTab() {
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [revokeOtherSessions, setRevokeOtherSessions] = useState(true);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -167,7 +193,7 @@ function SecurityTab() {
             e.preventDefault();
             const code = field(e, 'code');
             void run(async () => {
-              const { codes } = await api<BackupCodes>('/auth/2fa/enable', { method: 'POST', body: { code } });
+              const { codes } = await api<BackupCodes>('/auth/2fa/enable', { method: 'POST', body: { code, revokeOtherSessions } });
               setUser({ ...user, totpEnabled: true });
               setStep({ kind: 'codes', codes });
             });
@@ -196,6 +222,7 @@ function SecurityTab() {
           <Label text="Código de verificación">
             <CodeInput />
           </Label>
+          <label className="mb-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={revokeOtherSessions} onChange={(e) => setRevokeOtherSessions(e.target.checked)} />Cerrar las demás sesiones al activar</label>
           <Actions busy={busy} label="Activar" onCancel={() => setStep({ kind: 'idle' })} />
         </form>
       )}
@@ -243,6 +270,7 @@ function SecurityTab() {
           <Actions busy={busy} label="Desactivar" danger onCancel={() => setStep({ kind: 'idle' })} />
         </form>
       )}
+      <SessionsPanel />
     </div>
   );
 }

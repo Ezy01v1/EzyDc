@@ -1,28 +1,32 @@
 import type { DmChannelDto, ServerListItem } from '@ezydc/shared';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
 import { initials } from '../../lib/format';
 import { qk } from '../../lib/queryClient';
 import { mentionCount, useReadIndex } from '../../lib/unread';
 import { AddServerModal } from './modals/AddServerModal';
+import { Icon } from '../../components/Icon';
+const RecentMentions = lazy(() => import('./RecentMentions'));
 
 export function ServerRail({ servers, activeId }: { servers: ServerListItem[]; activeId?: string }) {
   const [adding, setAdding] = useState(false);
+  const [inbox, setInbox] = useState(false);
   const idx = useReadIndex();
   const { data: dms = [] } = useQuery({ queryKey: qk.dms, queryFn: () => api<DmChannelDto[]>('/users/me/channels') });
   const dmMentions = dms.reduce((n, d) => n + mentionCount(idx, d.id), 0);
   const isHome = !activeId || activeId === '@me';
 
   return (
-    <nav aria-label="Servidores" className="flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto bg-surface-0 py-3">
+    <nav aria-label="Servidores" className="server-rail">
+      <Link className="ezy-brand" to="/channels/@me" aria-label="Inicio de ezyDC">e<span>z</span></Link>
       <RailItem to="/channels/@me" label="Mensajes directos" active={isHome} unread={false} mentions={dmMentions}>
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <path d="M4 5h16v11H8l-4 4V5z" />
-        </svg>
+        <Icon name="chat" size={21} />
       </RailItem>
       <div className="mx-auto h-0.5 w-8 rounded bg-surface-3" />
+      <button className="app-icon-button rail-inbox" title="Menciones recientes" aria-label="Menciones recientes" onClick={() => setInbox(true)}><Icon name="bell" size={19} /></button>
+      {inbox && <Suspense fallback={null}><RecentMentions onClose={() => setInbox(false)} /></Suspense>}
       {servers.map((s) => (
         <RailItem key={s.id} to={`/channels/${s.id}`} label={s.name} active={s.id === activeId} unread={s.unread} mentions={s.mentions}>
           {s.iconUrl ? (
@@ -35,9 +39,9 @@ export function ServerRail({ servers, activeId }: { servers: ServerListItem[]; a
       <button
         title="Añadir un servidor"
         onClick={() => setAdding(true)}
-        className="grid h-12 w-12 shrink-0 place-items-center rounded-3xl bg-surface-2 text-2xl text-ok transition-all hover:rounded-2xl hover:bg-ok hover:text-white"
+        className="rail-add"
       >
-        +
+        <Icon name="plus" size={21} />
       </button>
       {adding && <AddServerModal onClose={() => setAdding(false)} />}
     </nav>
@@ -72,7 +76,7 @@ function RailItem({
         title={label}
         aria-label={a11y}
         aria-current={active ? 'page' : undefined}
-        className={`relative grid h-12 w-12 place-items-center transition-all ${
+        className={`rail-item relative grid h-12 w-12 place-items-center transition-all ${
           active ? 'rounded-2xl bg-accent text-white' : 'rounded-3xl bg-surface-2 hover:rounded-2xl hover:bg-accent hover:text-white'
         }`}
       >

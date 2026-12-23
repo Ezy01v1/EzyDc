@@ -48,7 +48,7 @@ export function NewDmModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Nuevo mensaje" onClose={onClose}>
       <p className="mb-3 text-sm text-fg-muted">
-        Elige a una persona para un mensaje directo, o a varias (máx. {MAX_RECIPIENTS}) para un grupo privado. Solo aparecen personas con las que compartes servidor.
+        Elige a una persona para un mensaje directo, o a varias (máx. {MAX_RECIPIENTS}) para un grupo privado. Aparecen tus amigos y las personas con las que compartes servidor.
       </p>
       <input className="input mb-3" placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
       <ul className="mb-3 max-h-64 overflow-y-auto rounded-md bg-surface-0 p-1">

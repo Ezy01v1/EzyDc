@@ -42,6 +42,7 @@ const EnvSchema = z.object({
   R2_BUCKET: optionalString,
   /** URL pública del bucket (r2.dev o dominio propio), sin "/" final. */
   R2_PUBLIC_URL: optionalString,
+  R2_CLEANUP_ENABLED: bool('false'),
   /** Web Push. Generar con: npx web-push generate-vapid-keys */
   VAPID_PUBLIC_KEY: optionalString,
   VAPID_PRIVATE_KEY: optionalString,
@@ -61,6 +62,8 @@ export function loadConfig(): AppConfig {
     console.error('❌ Variables de entorno inválidas:', parsed.error.flatten().fieldErrors);
     throw new Error('Configuración inválida (revisa apps/api/.env)');
   }
+  if (parsed.data.TOTP_ENCRYPTION_KEY && Buffer.from(parsed.data.TOTP_ENCRYPTION_KEY, 'base64').length !== 32) throw new Error('TOTP_ENCRYPTION_KEY debe contener 32 bytes en base64');
+  if (parsed.data.NODE_ENV === 'production' && !parsed.data.TOTP_ENCRYPTION_KEY) throw new Error('Define TOTP_ENCRYPTION_KEY en producción antes de arrancar');
   cached = parsed.data;
   return cached;
 }

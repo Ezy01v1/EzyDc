@@ -6,6 +6,8 @@ import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
 import { ChannelsModule } from './channels/channels.module';
 import { UserThrottlerGuard } from './common/throttler.guard';
+import { RedisThrottlerStorage } from './common/redis-throttler.storage';
+import { CacheService } from './core/cache.service';
 import { APP_CONFIG, type AppConfig } from './config/config';
 import { CoreModule } from './core/core.module';
 import { DmsModule } from './dms/dms.module';
@@ -20,6 +22,7 @@ import { StorageModule } from './storage/storage.module';
 import { PushModule } from './push/push.module';
 import { EmojisModule } from './emojis/emojis.module';
 import { UsersModule } from './users/users.module';
+import { ThreadsModule } from './threads/threads.module';
 
 @Module({
   imports: [
@@ -30,10 +33,16 @@ import { UsersModule } from './users/users.module';
       useFactory: (cfg: AppConfig) => ({ secret: cfg.JWT_ACCESS_SECRET }),
     }),
     // Límite general: 120 req/min por usuario (o IP si anónimo). Auth tiene límites propios.
-    // Multi-instancia: cambiar a un storage Redis (ver docs/05-roadmap.md).
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [CacheService],
+      useFactory: (cache: CacheService) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        storage: new RedisThrottlerStorage(cache),
+      }),
+    }),
     AuthModule,
     UsersModule,
+    ThreadsModule,
     StorageModule,
     PushModule,
     ServersModule,

@@ -12,6 +12,8 @@ export interface ChatContext {
   canAttach: boolean;
   /** Crear reacciones nuevas (sumarse a una existente siempre se puede). */
   canReact: boolean;
+  canCreateThreads?: boolean;
+  openThread?: (messageId?: string) => void;
 }
 
 export const ChatCtx = createContext<ChatContext>({

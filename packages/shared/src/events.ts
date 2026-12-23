@@ -49,7 +49,7 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
-  'channel:subscribe': (p: { channelId: string }, ack: (r: { ok: boolean }) => void) => void;
+  'channel:subscribe': (p: { channelId: string; slot?: 'main' | 'thread' }, ack: (r: { ok: boolean }) => void) => void;
   'channel:unsubscribe': (p: { channelId: string }) => void;
   'typing:start': (p: { channelId: string }) => void;
   /** Medición de latencia: el servidor responde con su hora. */

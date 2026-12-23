@@ -9,6 +9,7 @@ import { queryClient } from '../../lib/queryClient';
 import { disconnectSocket } from '../../lib/socket';
 import { useAuth } from '../../stores/auth';
 import { useLive } from '../../stores/live';
+import { Icon } from '../../components/Icon';
 
 const UserSettings = lazy(() => import('./settings/UserSettings'));
 
@@ -33,7 +34,7 @@ export function UserPanel() {
 
   if (!user) return null;
   return (
-    <div className="flex items-center gap-2 bg-surface-0/60 px-2 py-2">
+    <div className="user-panel flex items-center gap-2 px-3 py-3">
       <Avatar user={user} size={32} presence={!connected || user.status === 'INVISIBLE' ? 'OFFLINE' : user.status} />
       <div className="min-w-0 flex-1 leading-tight">
         <div className="truncate text-sm font-semibold">{displayName(user)}</div>
@@ -42,10 +43,10 @@ export function UserPanel() {
         </div>
       </div>
       <button onClick={() => setSettings(true)} className="btn-ghost px-2 py-1" title="Ajustes de usuario" aria-label="Ajustes de usuario">
-        ⚙
+        <Icon name="settings" size={17} />
       </button>
-      <button onClick={logout} className="btn-ghost px-2 py-1 text-xs" title="Cerrar sesión">
-        Salir
+      <button onClick={logout} className="btn-ghost px-2 py-1 text-xs" title="Cerrar sesión" aria-label="Cerrar sesión">
+        <Icon name="logout" size={17} />
       </button>
       <Suspense fallback={null}>{settings && <UserSettings onClose={() => setSettings(false)} />}</Suspense>
     </div>

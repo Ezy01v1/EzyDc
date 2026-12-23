@@ -9,6 +9,7 @@ import { ServerView } from './ServerView';
 import { DmView } from './dms/DmView';
 import { useRealtime } from './useRealtime';
 import { useUnreadTitle } from './useUnreadTitle';
+import { AppHeader } from './AppHeader';
 
 export default function AppLayout() {
   const { serverId, channelId } = useParams();
@@ -18,13 +19,16 @@ export default function AppLayout() {
   useUnreadTitle(servers.data);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-surface-2 text-fg">
+    <div className="app-shell">
       <ServerRail servers={servers.data ?? []} activeId={serverId} />
+      <AppHeader servers={servers.data ?? []} />
+      <div className="app-workspace">
       {serverId && serverId !== '@me' ? (
         <ServerView key={serverId} serverId={serverId} channelId={channelId} />
       ) : (
         <DmView channelId={channelId} />
       )}
+      </div>
     </div>
   );
 }

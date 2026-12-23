@@ -31,7 +31,11 @@ export interface ChannelDto {
   position: number;
   slowmodeSeconds: number;
   lastMessageId: string | null;
+  archived?: boolean;
+  starterMessageId?: string | null;
 }
+
+export interface ThreadDto extends ChannelDto { ownerId: string | null; permissions: string }
 
 export interface RoleDto {
   id: string;

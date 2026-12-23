@@ -1,4 +1,5 @@
 const BASE = import.meta.env.VITE_API_URL || '/api';
+export const apiUrl = (path: string) => `${BASE}${path}`;
 
 export class ApiError extends Error {
   constructor(

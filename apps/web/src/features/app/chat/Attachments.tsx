@@ -1,5 +1,8 @@
 import type { AttachmentDto } from '@ezydc/shared';
 import { formatBytes } from '../../../lib/upload';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Modal } from '../../../components/Modal';
 
 const MAX_W = 400;
 const MAX_H = 300;
@@ -23,10 +26,11 @@ export function Attachments({ items }: { items: AttachmentDto[] }) {
 }
 
 function Attachment({ a }: { a: AttachmentDto }) {
+  const [expanded, setExpanded] = useState(false);
   const size = box(a);
   if (a.contentType.startsWith('image/') && a.url) {
     return (
-      <a href={a.url} target="_blank" rel="noopener noreferrer" className="block max-w-full overflow-hidden rounded-md bg-surface-0" style={size}>
+      <><button type="button" aria-label={`Ampliar ${a.filename}`} onClick={() => setExpanded(true)} className="block max-w-full overflow-hidden rounded-md bg-surface-0" style={size}>
         <img
           src={a.url}
           alt={a.filename}
@@ -36,7 +40,10 @@ function Attachment({ a }: { a: AttachmentDto }) {
           height={size?.height}
           className="h-full max-h-[300px] w-full max-w-[400px] object-contain"
         />
-      </a>
+      </button>{expanded && createPortal(<Modal title={a.filename} onClose={() => setExpanded(false)} wide>
+        <img src={a.url} alt={a.filename} className="mx-auto max-h-[80vh] max-w-full object-contain" />
+        <div className="mt-3 flex justify-between"><a href={a.url} target="_blank" rel="noopener noreferrer" className="text-accent">Abrir original</a><button onClick={() => setExpanded(false)}>Cerrar</button></div>
+      </Modal>, document.body)}</>
     );
   }
   if (a.contentType.startsWith('video/') && a.url) {
@@ -45,6 +52,11 @@ function Attachment({ a }: { a: AttachmentDto }) {
         src={a.url}
         controls
         preload="metadata"
+        onLoadedMetadata={(e) => {
+          // Solicita un fotograma para mostrar la miniatura antes de reproducir.
+          const video = e.currentTarget;
+          if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2);
+        }}
         className="max-h-[300px] max-w-full rounded-md bg-black"
         style={size ?? { width: MAX_W, height: 225 }}
       />

@@ -10,6 +10,9 @@ import { useLive } from '../../stores/live';
 import { CreateChannelModal } from './modals/CreateChannelModal';
 import { InviteModal } from './modals/InviteModal';
 import { UserPanel } from './UserPanel';
+import { ServerNotifications } from './ServerNotifications';
+import { SpaceOverview } from './SpaceOverview';
+import { Icon } from '../../components/Icon';
 
 // Pantallas de ajustes: chunks aparte, solo se descargan si se abren.
 const ServerSettings = lazy(() => import('./settings/ServerSettings'));
@@ -102,14 +105,16 @@ export function ChannelSidebar({
   }
 
   return (
-    <aside className={`${className} w-60 shrink-0 flex-col bg-surface-1`}>
+    <aside className={`${className} workspace-sidebar`}>
+      <SpaceOverview label="TU COMUNIDAD" title={server.name} subtitle={`${server.channels.filter((c) => c.type !== 'CATEGORY').length} canales para conectar`} />
+      <div className="sidebar-body">
       <div className="relative">
         <button
           onClick={() => setMenu((m) => !m)}
           className="flex h-12 w-full items-center justify-between border-b border-surface-0 px-4 font-semibold hover:bg-surface-3/50"
         >
           <span className="truncate">{server.name}</span>
-          <span aria-hidden>▾</span>
+          <Icon name="chevron" size={16} />
         </button>
         {menu && (
           <div className="absolute inset-x-2 top-12 z-20 rounded-md bg-surface-0 p-1.5 text-sm shadow-xl">
@@ -126,6 +131,7 @@ export function ChannelSidebar({
             <MenuItem onClick={leaveOrDelete} className="text-danger">
               {isOwner ? 'Eliminar servidor' : 'Abandonar servidor'}
             </MenuItem>
+            <ServerNotifications serverId={server.id} />
           </div>
         )}
       </div>
@@ -161,7 +167,7 @@ export function ChannelSidebar({
                   onDragOver={(e) => dragId && e.preventDefault()}
                   onDrop={(e) => void onDrop(e, c)}
                   onClick={() => useLive.getState().set({ mobileSidebar: false })}
-                  className={`group/ch relative mb-0.5 flex items-center gap-1.5 rounded px-2 py-1.5 text-[0.95rem] ${
+                  className={`channel-link group/ch relative mb-0.5 flex items-center gap-1.5 rounded px-2 py-1.5 text-[0.95rem] ${
                     active
                       ? 'bg-surface-3 text-fg'
                       : isUnread
@@ -171,7 +177,7 @@ export function ChannelSidebar({
                 >
                   {isUnread && <span className="absolute -left-2 h-2 w-1 rounded-r bg-fg" />}
                   <span aria-hidden className="w-5 text-center text-fg-subtle">
-                    {c.type === 'VOICE' ? '🔊' : c.type === 'ANNOUNCEMENT' ? '📢' : '#'}
+                    <Icon name={c.type === 'VOICE' ? 'volume' : c.type === 'ANNOUNCEMENT' ? 'megaphone' : 'hash'} size={17} />
                   </span>
                   <span className="flex-1 truncate">{c.name}</span>
                   {mentions > 0 && (
@@ -189,7 +195,7 @@ export function ChannelSidebar({
                       }}
                       className={`text-xs text-fg-subtle hover:text-fg ${active ? '' : 'invisible group-hover/ch:visible'}`}
                     >
-                      ⚙
+                      <Icon name="settings" size={14} />
                     </button>
                   )}
                 </Link>
@@ -200,6 +206,7 @@ export function ChannelSidebar({
       </nav>
 
       <UserPanel />
+      </div>
       {creatingIn !== undefined && (
         <CreateChannelModal serverId={server.id} parentId={creatingIn} onClose={() => setCreatingIn(undefined)} />
       )}

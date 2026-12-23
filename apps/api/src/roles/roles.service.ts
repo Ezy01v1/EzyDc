@@ -185,6 +185,27 @@ export class RolesService {
   }
 
   // ───────── helpers ─────────
+  async syncCategory(channelId: string, actorId: string): Promise<void> {
+    const meta = await this.perms.assertChannel(channelId, actorId, Permission.MANAGE_ROLES);
+    const channel = await this.prisma.channel.findUnique({ where: { id: channelId }, select: { parentId: true } });
+    if (!meta.serverId || !channel?.parentId) throw new BadRequestException('El canal no pertenece a una categoría');
+    const parent = await this.perms.assertChannel(channel.parentId, actorId, Permission.MANAGE_ROLES);
+    if (parent.type !== 'CATEGORY' || parent.serverId !== meta.serverId) throw new BadRequestException('Categoría inválida');
+    const { perms } = await this.perms.channelPermissions(channelId, actorId);
+    const actor = await this.perms.getBase(meta.serverId, actorId);
+    const targets = new Set([...meta.overwrites, ...parent.overwrites].map((o) => o.targetId));
+    for (const id of targets) {
+      const before = meta.overwrites.find((o) => o.targetId === id);
+      const after = parent.overwrites.find((o) => o.targetId === id);
+      const changed = (BigInt(before?.allow ?? 0) ^ BigInt(after?.allow ?? 0)) | (BigInt(before?.deny ?? 0) ^ BigInt(after?.deny ?? 0));
+      if (!actor?.isOwner && (changed & ~perms) !== 0n) throw new ForbiddenException('No puedes modificar permisos que no tienes');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.permissionOverwrite.deleteMany({ where: { channelId } });
+      if (parent.overwrites.length) await tx.permissionOverwrite.createMany({ data: parent.overwrites.map((o) => ({ channelId, targetId: o.targetId, type: o.type, allow: BigInt(o.allow), deny: BigInt(o.deny) })) });
+    });
+    await this.channelChanged(channelId, meta.serverId);
+  }
 
   private async findRole(serverId: string, roleId: string) {
     const role = await this.prisma.role.findFirst({ where: { id: roleId, serverId } });

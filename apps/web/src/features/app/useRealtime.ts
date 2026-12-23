@@ -1,10 +1,10 @@
-import type { DmChannelDto, MemberDto, MessageDto, Page, ServerListItem, ServerToClientEvents } from '@ezydc/shared';
+import type { DmChannelDto, MemberDto, MessageDto, Page, ServerListItem, ServerToClientEvents, ThreadDto } from '@ezydc/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../../lib/api';
 import { qk } from '../../lib/queryClient';
-import { getCurrentChannel, getSocket } from '../../lib/socket';
+import { getVisibleChannels, getSocket } from '../../lib/socket';
 import { localAck, localMention, refreshServerBadges } from '../../lib/unread';
 import { useAuth } from '../../stores/auth';
 import { useLive } from '../../stores/live';
@@ -54,19 +54,21 @@ export function useRealtime(): void {
         return;
       }
       // Reconexión: sincronización INCREMENTAL del canal visible (solo lo que falta)…
-      const ch = getCurrentChannel();
-      const after = ch ? lastConfirmedId(qc, ch) : undefined;
-      if (ch && after) {
-        try {
-          const missed = await api<MessageDto[]>(`/channels/${ch}/messages?after=${after}&limit=100`);
-          missed.forEach((m) => upsertMessage(qc, m));
-          if (missed.length === 100) await qc.resetQueries({ queryKey: qk.messages(ch) });
-        } catch {
-          /* se reintentará en la próxima reconexión */
+      const visible = getVisibleChannels();
+      for (const ch of visible) {
+        const after = ch ? lastConfirmedId(qc, ch) : undefined;
+        if (ch && after) {
+          try {
+            const missed = await api<MessageDto[]>(`/channels/${ch}/messages?after=${after}&limit=100`);
+            missed.forEach((m) => upsertMessage(qc, m));
+            if (missed.length === 100) await qc.resetQueries({ queryKey: qk.messages(ch) });
+          } catch {
+            /* se reintentará en la próxima reconexión */
+          }
         }
       }
       // …y el resto de canales cacheados se descarta (se recargan al abrirlos).
-      qc.removeQueries({ queryKey: ['messages'], predicate: (q) => q.queryKey[1] !== ch });
+      qc.removeQueries({ queryKey: ['messages'], predicate: (q) => !visible.includes(String(q.queryKey[1])) });
       void qc.invalidateQueries({ queryKey: qk.servers });
       void qc.invalidateQueries({ queryKey: ['server'] });
       void qc.invalidateQueries({ queryKey: ['members'] });
@@ -94,8 +96,10 @@ export function useRealtime(): void {
     );
     s.on('EMOJIS_UPDATE', () => void qc.invalidateQueries({ queryKey: emojisKey }));
     s.on('CHANNEL_ACTIVITY', (p) => {
+      qc.setQueryData<ThreadDto>(['thread', p.channelId], (d) => d ? { ...d, lastMessageId: p.messageId } : d);
+      qc.setQueriesData<ThreadDto[]>({ queryKey: ['threads'] }, (d) => d?.map((t) => t.id === p.channelId ? { ...t, lastMessageId: p.messageId } : t));
       const mine = p.authorId === useAuth.getState().user?.id;
-      const viewing = p.channelId === getCurrentChannel() && document.hasFocus();
+      const viewing = getVisibleChannels().includes(p.channelId) && document.hasFocus();
       if (p.serverId) {
         qc.setQueryData(qk.server(p.serverId), (d: { channels: { id: string; lastMessageId: string | null }[] } | undefined) =>
           d ? { ...d, channels: d.channels.map((c) => (c.id === p.channelId ? { ...c, lastMessageId: p.messageId } : c)) } : d,
@@ -118,7 +122,7 @@ export function useRealtime(): void {
       if (mine) localAck(p.channelId, p.messageId);
     });
     s.on('MENTION_CREATE', (p) => {
-      const viewing = p.channelId === getCurrentChannel() && document.hasFocus();
+      const viewing = getVisibleChannels().includes(p.channelId) && document.hasFocus();
       if (!viewing) localMention(p.channelId, p.serverId);
     });
     s.on('CHANNEL_ACK', (p) => {
@@ -127,8 +131,8 @@ export function useRealtime(): void {
     });
     s.on('DM_CHANNELS_UPDATE', () => void qc.invalidateQueries({ queryKey: qk.dms }));
     const refreshServer = (sid: string | null) => sid && void qc.invalidateQueries({ queryKey: qk.server(sid) });
-    s.on('CHANNEL_CREATE', (c) => refreshServer(c.serverId));
-    s.on('CHANNEL_UPDATE', (c) => refreshServer(c.serverId));
+    s.on('CHANNEL_CREATE', (c) => { refreshServer(c.serverId); if (c.type === 'THREAD') void qc.invalidateQueries({ queryKey: ['threads', c.parentId] }); });
+    s.on('CHANNEL_UPDATE', (c) => { refreshServer(c.serverId); if (c.type === 'THREAD') { void qc.invalidateQueries({ queryKey: ['threads', c.parentId] }); void qc.invalidateQueries({ queryKey: ['thread', c.id] }); } });
     s.on('CHANNEL_DELETE', (c) => refreshServer(c.serverId));
     s.on('CHANNELS_REORDER', (p) => refreshServer(p.serverId));
     s.on('MEMBER_ADD', (p) => void qc.invalidateQueries({ queryKey: qk.members(p.serverId) }));
@@ -139,6 +143,8 @@ export function useRealtime(): void {
     s.on('PRESENCE_UPDATE', (p) => useLive.getState().setPresence(p.userId, p.status));
     // Permisos cambiados: el detalle trae canales visibles y permisos efectivos recalculados.
     s.on('ROLES_UPDATE', (p) => {
+      void qc.invalidateQueries({ queryKey: ['thread'] });
+      void qc.invalidateQueries({ queryKey: ['threads'] });
       void qc.invalidateQueries({ queryKey: qk.server(p.serverId) });
       void qc.invalidateQueries({ queryKey: qk.members(p.serverId) });
       void qc.invalidateQueries({ queryKey: ['overwrites'] });

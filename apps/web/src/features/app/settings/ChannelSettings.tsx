@@ -199,6 +199,12 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
   return (
     <div>
       <h1 className="mb-1 text-xl font-bold">Permisos del canal</h1>
+      {channel.parentId && <button className="btn-ghost mb-3" onClick={() => {
+        setError(null);
+        void api(`/channels/${channel.id}/sync-permissions`, { method: 'POST' })
+          .then(async () => { await qc.invalidateQueries({ queryKey: key }); await qc.invalidateQueries({ queryKey: qk.server(server.id) }); })
+          .catch((e) => setError(e instanceof Error ? e.message : 'Error'));
+      }}>Sincronizar con la categoría</button>}
       <p className="mb-6 text-sm text-fg-muted">
         Los overrides se aplican sobre los permisos del servidor: primero @everyone, luego los roles y por último el miembro. Para hacer el
         canal privado, deniega <strong>Ver canal</strong> a @everyone y permítelo a un rol.
