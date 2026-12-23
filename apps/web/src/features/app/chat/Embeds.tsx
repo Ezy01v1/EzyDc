@@ -15,8 +15,8 @@ export function Embeds({ items, messageId }: { items: EmbedDto[]; messageId: str
         ) : (
           <article
             key={e.url}
-            className="grid w-full max-w-[432px] gap-1 rounded-md border-l-4 bg-surface-1 p-3"
-            style={{ borderLeftColor: e.color ?? 'var(--surface-3, #3f3f46)' }}
+            className="embed-card"
+            style={{ borderLeftColor: e.color ?? 'var(--line)' }}
           >
             {e.siteName && <div className="truncate text-xs text-fg-subtle">{e.siteName}</div>}
             {e.title && (

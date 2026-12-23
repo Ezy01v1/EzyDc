@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export const ACCENTS = [
-  { id: 'mint', label: 'Turquesa', color: '#69dcc5' },
+  { id: 'mint', label: 'Turquesa', color: '#14b8a6' },
   { id: 'violet', label: 'Violeta', color: '#b4a0fa' },
   { id: 'coral', label: 'Coral', color: '#f2a18b' },
 ] as const;
@@ -10,7 +10,7 @@ export type Theme = 'dark' | 'light';
 export const FONT_SCALES = [0.9, 1, 1.1, 1.2] as const;
 interface Preferences { accent: Accent; theme: Theme; customColor: string; fontScale: number }
 const KEY = 'ezydc:appearance:v2';
-const defaults: Preferences = { accent: 'mint', theme: 'dark', customColor: '#69dcc5', fontScale: 1 };
+const defaults: Preferences = { accent: 'mint', theme: 'dark', customColor: '#14b8a6', fontScale: 1 };
 const isAccent = (value: unknown): value is Accent => value === 'custom' || ACCENTS.some((a) => a.id === value);
 function savedPreferences(): Preferences {
   try {
@@ -53,9 +53,11 @@ function apply(p: Preferences) {
   root.style.setProperty('--font-scale', String(p.fontScale));
   if (p.accent === 'custom') {
     root.style.setProperty('--accent', accessibleColor(p.customColor, p.theme));
+    root.style.setProperty('--accent-fill', 'var(--accent)');
     root.style.setProperty('--accent-foreground', p.theme === 'light' ? '#ffffff' : '#10171a');
   } else {
     root.style.removeProperty('--accent');
+    root.style.removeProperty('--accent-fill');
     root.style.removeProperty('--accent-foreground');
   }
 }

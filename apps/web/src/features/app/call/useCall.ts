@@ -1,0 +1,301 @@
+import type { MemberDto, Page, UserPublic } from '@ezydc/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConnectionState, type LocalTrackPublication, Room, RoomEvent, Track, type TrackPublication, VideoPresets } from 'livekit-client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../../lib/api';
+import { displayName } from '../../../lib/format';
+import { isTyping, MicPipeline, micCaptureKey } from '../../../lib/mic';
+import { qk } from '../../../lib/queryClient';
+import { useAuth } from '../../../stores/auth';
+import type { CallDestination } from '../../../stores/call';
+import { errorText } from '../../../stores/ui';
+import { screenQuality, useVoiceSettings } from '../../../stores/voiceSettings';
+import { mediaError } from './useDevices';
+
+export type CallStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+interface Person { id: string; micMuted: boolean }
+export interface Tile { key: string; user: UserPublic | null; label: string; track?: Track; screen: boolean; me: boolean; speaking: boolean; micMuted: boolean }
+
+interface Grant { url: string; token: string; canSpeak: boolean; canStream: boolean }
+
+/** Una llamada: conexión, micrófono, cámara, pantalla y audio recibido. */
+export function useCall({ channelId, serverId, preview = false }: CallDestination) {
+  const qc = useQueryClient();
+  const me = useAuth((s) => s.user);
+  const settings = useVoiceSettings((s) => s.settings);
+  const latest = useRef(settings);
+  latest.current = settings;
+  const roomRef = useRef<Room | null>(null);
+  const mic = useRef<MicPipeline | null>(null);
+  const audioRef = useRef<HTMLDivElement>(null);
+  const deafenedRef = useRef(false);
+  const volumesRef = useRef<Record<string, number>>({});
+
+  const [status, setStatus] = useState<CallStatus>(preview ? 'connected' : 'connecting');
+  const [grants, setGrants] = useState({ canSpeak: preview, canStream: preview });
+  const [people, setPeople] = useState<Person[]>([]);
+  const [speaking, setSpeaking] = useState<string[]>([]);
+  const [videos, setVideos] = useState<Map<string, Track>>(new Map());
+  const [micOn, setMicOn] = useState(false);
+  const [talking, setTalking] = useState(false); // tecla de pulsar para hablar
+  const [cameraOn, setCameraOn] = useState(false);
+  const [screenOn, setScreenOn] = useState(false);
+  const [deafened, setDeafened] = useState(false);
+  const [volumes, setVolumes] = useState<Record<string, number>>({});
+  const [blockedAudio, setBlockedAudio] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const { data: members } = useQuery({ queryKey: qk.members(serverId), queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`), staleTime: 60_000 });
+  const names = useMemo(() => new Map((members?.items ?? []).map((m) => [m.user.id, m.user])), [members]);
+
+  const isCurrent = (room: Room) => roomRef.current === room;
+
+  function applyVolumes(room: Room) {
+    const master = latest.current.outputVolume / 100;
+    for (const p of room.remoteParticipants.values()) {
+      const v = master * ((volumesRef.current[p.identity] ?? 100) / 100);
+      p.setVolume(v, Track.Source.Microphone);
+      p.setVolume(v, Track.Source.ScreenShareAudio);
+    }
+  }
+
+  async function join() {
+    if (roomRef.current || preview) return;
+    setError('');
+    setStatus('connecting');
+    const s = latest.current;
+    const room = new Room({ ...(s.outputId ? { audioOutput: { deviceId: s.outputId } } : {}) });
+    roomRef.current = room;
+
+    const sync = (excluded?: string) => {
+      if (!isCurrent(room)) return;
+      const local = room.localParticipant;
+      setCameraOn(local.isCameraEnabled);
+      setScreenOn(local.isScreenShareEnabled);
+      setPeople(Array.from(room.remoteParticipants.values(), (p) => ({ id: p.identity, micMuted: !p.isMicrophoneEnabled })));
+      const next = new Map<string, Track>();
+      for (const p of [local, ...room.remoteParticipants.values()])
+        for (const pub of p.videoTrackPublications.values())
+          if (pub.trackSid !== excluded && !pub.isMuted && pub.track) next.set(`${p.identity}:${pub.source}`, pub.track);
+      setVideos(next);
+    };
+    const refreshRooms = () => void qc.invalidateQueries({ queryKey: ['voice-occupants', serverId] });
+    const drop = (pub: TrackPublication) => sync(pub.trackSid);
+    room
+      .on(RoomEvent.ParticipantConnected, () => { sync(); applyVolumes(room); refreshRooms(); })
+      .on(RoomEvent.ParticipantDisconnected, () => { sync(); refreshRooms(); })
+      .on(RoomEvent.ActiveSpeakersChanged, (list) => { if (isCurrent(room)) setSpeaking(list.map((p) => p.identity)); })
+      .on(RoomEvent.LocalTrackPublished, () => sync())
+      .on(RoomEvent.LocalTrackUnpublished, (pub: LocalTrackPublication) => drop(pub))
+      .on(RoomEvent.TrackPublished, () => sync())
+      .on(RoomEvent.TrackUnpublished, drop)
+      .on(RoomEvent.TrackMuted, () => sync())
+      .on(RoomEvent.TrackUnmuted, () => sync())
+      .on(RoomEvent.Reconnecting, () => { if (isCurrent(room)) setStatus('reconnecting'); })
+      .on(RoomEvent.Reconnected, () => { if (isCurrent(room)) { setStatus('connected'); sync(); applyVolumes(room); } })
+      .on(RoomEvent.TrackSubscribed, (track) => {
+        if (!isCurrent(room)) return;
+        if (track.kind === Track.Kind.Audio) {
+          const el = track.attach();
+          el.muted = deafenedRef.current;
+          audioRef.current?.append(el);
+          applyVolumes(room);
+        }
+        sync();
+      })
+      .on(RoomEvent.TrackUnsubscribed, (track, pub) => {
+        if (track.kind === Track.Kind.Audio) track.detach().forEach((el) => el.remove());
+        drop(pub);
+      })
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => { if (isCurrent(room)) setBlockedAudio(!room.canPlaybackAudio); })
+      .on(RoomEvent.Disconnected, () => {
+        if (!isCurrent(room)) return;
+        roomRef.current = null;
+        closeMic();
+        audioRef.current?.replaceChildren();
+        setVideos(new Map());
+        setPeople([]);
+        setSpeaking([]);
+        setCameraOn(false);
+        setScreenOn(false);
+        setStatus('disconnected');
+        refreshRooms();
+      });
+
+    try {
+      const grant = await api<Grant>(`/voice/${channelId}/token`, { method: 'POST' });
+      if (!isCurrent(room)) return;
+      await room.connect(grant.url, grant.token);
+      if (!isCurrent(room)) { await room.disconnect(); return; }
+      setGrants({ canSpeak: grant.canSpeak, canStream: grant.canStream });
+      setBlockedAudio(!room.canPlaybackAudio);
+      setStatus('connected');
+      sync();
+      applyVolumes(room);
+      refreshRooms();
+      if (grant.canSpeak && !latest.current.joinMuted) await openMic(room).catch((e) => setError(mediaError(e, 'micrófono')));
+      if (grant.canStream && !latest.current.joinCameraOff && isCurrent(room)) await setCamera(room, true).catch((e) => setError(mediaError(e, 'cámara')));
+    } catch (e) {
+      if (isCurrent(room)) {
+        roomRef.current = null;
+        setError(errorText(e, 'No se pudo conectar a la sala'));
+        setStatus('disconnected');
+      }
+      await room.disconnect();
+    }
+  }
+
+  function closeMic() {
+    const p = mic.current;
+    mic.current = null;
+    p?.close();
+    setMicOn(false);
+    setTalking(false);
+  }
+
+  async function openMic(room: Room) {
+    const p = await MicPipeline.open(latest.current);
+    if (!isCurrent(room)) return p.close();
+    mic.current?.close();
+    mic.current = p;
+    try {
+      await room.localParticipant.publishTrack(p.track, { source: Track.Source.Microphone });
+      setMicOn(true);
+    } catch (e) {
+      if (mic.current === p) mic.current = null;
+      p.close();
+      throw e;
+    }
+  }
+
+  async function stopMic(room: Room) {
+    const p = mic.current;
+    if (p) await room.localParticipant.unpublishTrack(p.track, true).catch(() => {});
+    closeMic();
+  }
+
+  const setCamera = (room: Room, on: boolean) =>
+    room.localParticipant.setCameraEnabled(on, { resolution: VideoPresets.h720.resolution, ...(latest.current.cameraId ? { deviceId: latest.current.cameraId } : {}) });
+
+  /** Una acción a la vez; el error se muestra junto a los controles. */
+  async function act(fn: (room: Room) => Promise<unknown>, onError: (e: unknown) => string) {
+    const room = roomRef.current;
+    if (!room || busy) return;
+    setBusy(true);
+    setError('');
+    try { await fn(room); } catch (e) { if (isCurrent(room)) setError(onError(e)); } finally { setBusy(false); }
+  }
+
+  const toggleMic = () => (preview ? setMicOn((v) => !v) : void act((room) => (mic.current ? stopMic(room) : openMic(room)), (e) => mediaError(e, 'micrófono')));
+  const toggleCamera = () => (preview ? setCameraOn((v) => !v) : void act((room) => setCamera(room, !room.localParticipant.isCameraEnabled), (e) => mediaError(e, 'cámara')));
+  const toggleScreen = () => {
+    if (preview) return setScreenOn((v) => !v);
+    void act(async (room) => {
+      const { screen, screenPriority, screenAudio } = latest.current;
+      const q = screenQuality(screen);
+      try {
+        await room.localParticipant.setScreenShareEnabled(
+          !room.localParticipant.isScreenShareEnabled,
+          { audio: screenAudio, contentHint: screenPriority, resolution: { width: q.width, height: q.height, frameRate: q.fps } },
+          { screenShareEncoding: { maxBitrate: q.bitrate, maxFramerate: q.fps }, degradationPreference: screenPriority === 'motion' ? 'maintain-framerate' : 'maintain-resolution' },
+        );
+      } catch (e) {
+        // Cerrar el selector del navegador no es un error.
+        if (!(e instanceof DOMException && e.name === 'NotAllowedError')) throw e;
+      }
+    }, () => 'No se pudo compartir la pantalla.');
+  };
+
+  function toggleDeafen() {
+    const next = !deafenedRef.current;
+    deafenedRef.current = next;
+    setDeafened(next);
+    audioRef.current?.querySelectorAll('audio').forEach((el) => { el.muted = next; });
+  }
+  function setVolume(id: string, value: number) {
+    volumesRef.current = { ...volumesRef.current, [id]: value };
+    setVolumes(volumesRef.current);
+    if (roomRef.current) applyVolumes(roomRef.current);
+  }
+
+  // Conexión: microtarea para que el doble montaje de StrictMode no abra dos salas.
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) void join(); });
+    return () => {
+      cancelled = true;
+      const room = roomRef.current;
+      roomRef.current = null;
+      mic.current?.close();
+      mic.current = null;
+      void room?.disconnect();
+    };
+  }, []);
+
+  // Cambios de ajustes en plena llamada.
+  const captureKey = micCaptureKey(settings);
+  const firstCapture = useRef(captureKey);
+  useEffect(() => {
+    if (firstCapture.current === captureKey) return;
+    firstCapture.current = captureKey;
+    const room = roomRef.current;
+    if (room && mic.current) void stopMic(room).then(() => openMic(room)).catch((e) => setError(mediaError(e, 'micrófono')));
+  }, [captureKey]);
+  useEffect(() => {
+    mic.current?.configure(settings);
+    if (roomRef.current) applyVolumes(roomRef.current);
+  }, [settings]);
+  useEffect(() => { void roomRef.current?.switchActiveDevice('audiooutput', settings.outputId || 'default').catch(() => {}); }, [settings.outputId]);
+  useEffect(() => { if (roomRef.current?.localParticipant.isCameraEnabled && settings.cameraId) void roomRef.current.switchActiveDevice('videoinput', settings.cameraId).catch(() => {}); }, [settings.cameraId]);
+
+  // Pulsar para hablar.
+  const ptt = settings.mode === 'ptt';
+  useEffect(() => {
+    if (!ptt || !micOn) return;
+    const hold = (on: boolean) => { mic.current?.setHeld(on); setTalking(on); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== settings.pttKey || isTyping(e.target)) return;
+      e.preventDefault(); // la barra espaciadora no debe pulsar botones ni hacer scroll
+      if (!e.repeat) hold(e.type === 'keydown');
+    };
+    const release = () => hold(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', release);
+      release();
+    };
+  }, [ptt, micOn, settings.pttKey]);
+
+  const shown: Person[] = preview ? [...names.keys()].filter((id) => id !== me?.id).slice(0, 3).map((id, i) => ({ id, micMuted: i > 0 })) : people;
+  const speakers = preview ? shown.slice(0, 1).map((p) => p.id) : speaking;
+  const nameOf = (id: string) => (names.has(id) ? displayName(names.get(id)!) : 'Participante');
+  const everyone = [{ id: me?.id ?? 'yo', micMuted: !micOn }, ...shown];
+  const tiles: Tile[] = everyone.flatMap(({ id, micMuted }) => {
+    const mine = id === me?.id;
+    const base = { user: mine ? me : (names.get(id) ?? null), me: mine, speaking: speakers.includes(id), micMuted };
+    const label = mine ? 'Tú' : nameOf(id);
+    const screenKey = `${id}:${Track.Source.ScreenShare}`;
+    const list: Tile[] = [{ ...base, key: `${id}:${Track.Source.Camera}`, label, track: videos.get(`${id}:${Track.Source.Camera}`), screen: false }];
+    if (videos.has(screenKey)) list.push({ ...base, key: screenKey, label: mine ? 'Tu pantalla' : `Pantalla de ${label}`, track: videos.get(screenKey), screen: true, speaking: false });
+    return list;
+  });
+  const talker = speakers.find((id) => id !== me?.id) ?? speakers[0];
+
+  return {
+    status, ...grants, tiles, busy, error, audioRef,
+    people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
+    count: shown.length + 1,
+    talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
+    micOn, talking, ptt, cameraOn, screenOn, deafened, volumes, blockedAudio,
+    toggleMic, toggleCamera, toggleScreen, toggleDeafen, setVolume,
+    startAudio: () => void roomRef.current?.startAudio().catch(() => setError('No se pudo activar el sonido')),
+    retry: () => void join(),
+    isLive: preview || roomRef.current?.state === ConnectionState.Connected,
+  };
+}
+export type Call = ReturnType<typeof useCall>;

@@ -2,6 +2,7 @@ import type { AttachmentDto } from '@ezydc/shared';
 import { formatBytes } from '../../../lib/upload';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from '../../../components/Icon';
 import { Modal } from '../../../components/Modal';
 
 const MAX_W = 400;
@@ -42,7 +43,7 @@ function Attachment({ a }: { a: AttachmentDto }) {
         />
       </button>{expanded && createPortal(<Modal title={a.filename} onClose={() => setExpanded(false)} wide>
         <img src={a.url} alt={a.filename} className="mx-auto max-h-[80vh] max-w-full object-contain" />
-        <div className="mt-3 flex justify-between"><a href={a.url} target="_blank" rel="noopener noreferrer" className="text-accent">Abrir original</a><button onClick={() => setExpanded(false)}>Cerrar</button></div>
+        <div className="mt-3 flex justify-end"><a href={a.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Abrir original</a></div>
       </Modal>, document.body)}</>
     );
   }
@@ -71,13 +72,11 @@ function Attachment({ a }: { a: AttachmentDto }) {
     );
   }
   return (
-    <div className="flex w-full max-w-sm items-center gap-3 rounded-md border border-surface-0 bg-surface-1 p-3">
-      <span className="text-3xl" aria-hidden>
-        📄
-      </span>
+    <div className="attachment-file">
+      <span className="glyph"><Icon name={a.contentType === 'application/pdf' ? 'picture_as_pdf' : 'description'} /></span>
       <div className="min-w-0 flex-1">
         {a.url ? (
-          <a href={a.url} download={a.filename} target="_blank" rel="noopener noreferrer" className="block truncate text-accent hover:underline">
+          <a href={a.url} download={a.filename} target="_blank" rel="noopener noreferrer" className="block truncate font-medium hover:underline">
             {a.filename}
           </a>
         ) : (
@@ -85,6 +84,7 @@ function Attachment({ a }: { a: AttachmentDto }) {
         )}
         <span className="text-xs text-fg-subtle">{formatBytes(a.size)}</span>
       </div>
+      {a.url && <a className="icon-button" href={a.url} download={a.filename} target="_blank" rel="noopener noreferrer" aria-label={`Descargar ${a.filename}`}><Icon name="download" /></a>}
     </div>
   );
 }

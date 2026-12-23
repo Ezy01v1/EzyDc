@@ -1,7 +1,11 @@
 import type { InvitePreview, ServerSummary } from '@ezydc/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api } from '../../lib/api';
+import { SpaceIcon } from '../../components/Avatar';
+import { Icon } from '../../components/Icon';
+import { api, ApiError } from '../../lib/api';
+import { plural } from '../../lib/format';
+import { AuthLayout, FormError } from '../auth/AuthCard';
 import { queryClient, qk } from '../../lib/queryClient';
 
 export default function InvitePage() {
@@ -19,29 +23,31 @@ export default function InvitePage() {
     },
   });
 
+  const gone = preview.error instanceof ApiError && preview.error.status < 500;
   return (
-    <main className="grid min-h-dvh place-items-center bg-surface-0 p-4">
-      <div className="w-full max-w-sm rounded-xl bg-surface-2 p-8 text-center shadow-2xl">
-        {preview.isPending && <p className="text-fg-muted">Cargando invitación…</p>}
+    <AuthLayout>
+      <section className="card auth-card invite-card">
+        {preview.isPending && <><span className="skeleton h-16 w-16" /><span className="skeleton h-6 w-40" /><p role="status" className="sr-only">Cargando invitación</p></>}
         {preview.isError && (
           <>
-            <h1 className="text-xl font-bold">Invitación no válida</h1>
-            <p className="mt-2 text-sm text-fg-muted">Puede que haya caducado.</p>
-            <Link to="/channels" className="btn-primary mt-6 w-full">Ir a la app</Link>
+            <span className="empty-icon empty-icon-danger"><Icon name="error" size={26} /></span>
+            <h1>{gone ? 'Esta invitación ha caducado' : 'No se pudo abrir la invitación'}</h1>
+            <p className="hint">{gone ? 'El enlace ya no es válido o alcanzó su límite de usos. Pide uno nuevo.' : 'Comprueba tu conexión e inténtalo de nuevo.'}</p>
+            {gone ? <Link to="/channels/@me" className="btn-secondary btn-lg"><Icon name="home" size={18} />Ir al inicio</Link> : <button className="btn-primary btn-lg" onClick={() => void preview.refetch()}>Reintentar</button>}
           </>
         )}
         {preview.data && (
           <>
-            <p className="text-sm text-fg-muted">Te han invitado a unirte a</p>
-            <h1 className="mt-1 text-2xl font-bold">{preview.data.server.name}</h1>
-            <p className="mt-1 text-sm text-fg-muted">{preview.data.server.memberCount} miembros</p>
-            {join.isError && <p className="mt-3 text-sm text-danger">{join.error.message}</p>}
-            <button className="btn-primary mt-6 w-full" disabled={join.isPending} onClick={() => join.mutate()}>
-              {join.isPending ? 'Uniéndote…' : 'Aceptar invitación'}
-            </button>
+            <SpaceIcon name={preview.data.server.name} iconUrl={preview.data.server.iconUrl} size={64} />
+            <span className="tag">Invitación a comunidad</span>
+            <h1>{preview.data.server.name}</h1>
+            <p className="hint flex items-center gap-2"><Icon name="group" size={18} />{plural(preview.data.server.memberCount, 'miembro', 'miembros')}</p>
+            {join.isError && <FormError>{join.error.message}</FormError>}
+            <button className="btn-primary btn-lg" disabled={join.isPending} onClick={() => join.mutate()}>{join.isPending ? 'Uniéndote…' : 'Unirme a la comunidad'}</button>
+            <Link to="/channels/@me" className="btn-secondary btn-lg">Ahora no</Link>
           </>
         )}
-      </div>
-    </main>
+      </section>
+    </AuthLayout>
   );
 }

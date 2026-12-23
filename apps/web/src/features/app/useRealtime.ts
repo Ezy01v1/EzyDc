@@ -1,5 +1,5 @@
 import type { DmChannelDto, MemberDto, MessageDto, Page, ServerListItem, ServerToClientEvents, ThreadDto } from '@ezydc/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../../lib/api';
@@ -35,6 +35,16 @@ const SERVER_EVENTS = [
   'MESSAGE_EMBEDS_UPDATE',
 ] as const satisfies readonly (keyof ServerToClientEvents)[];
 
+let overviewTimer: number | undefined;
+/** Bandeja y portada: se recargan agrupadas, solo si están en pantalla. */
+function refreshOverviews(qc: QueryClient, serverId: string | null) {
+  window.clearTimeout(overviewTimer);
+  overviewTimer = window.setTimeout(() => {
+    void qc.invalidateQueries({ queryKey: qk.inbox });
+    if (serverId) void qc.invalidateQueries({ queryKey: qk.overview(serverId) });
+  }, 1200);
+}
+
 /** Conecta el socket y traduce eventos a la caché de TanStack Query / stores. */
 export function useRealtime(): void {
   const qc = useQueryClient();
@@ -48,11 +58,12 @@ export function useRealtime(): void {
     let hadConnected = false;
 
     const onConnect = async () => {
-      live.set({ connected: true });
+      live.set({ connected: true, everConnected: true });
       if (!hadConnected) {
         hadConnected = true;
         return;
       }
+      live.clearPresence(); // pudo cambiar mientras no había conexión; se vuelve a pedir abajo
       // Reconexión: sincronización INCREMENTAL del canal visible (solo lo que falta)…
       const visible = getVisibleChannels();
       for (const ch of visible) {
@@ -74,6 +85,8 @@ export function useRealtime(): void {
       void qc.invalidateQueries({ queryKey: ['members'] });
       void qc.invalidateQueries({ queryKey: qk.readStates });
       void qc.invalidateQueries({ queryKey: qk.dms });
+      void qc.invalidateQueries({ queryKey: qk.inbox });
+      void qc.invalidateQueries({ queryKey: ['overview'] });
     };
     const onDisconnect = () => live.set({ connected: false });
 
@@ -96,8 +109,10 @@ export function useRealtime(): void {
     );
     s.on('EMOJIS_UPDATE', () => void qc.invalidateQueries({ queryKey: emojisKey }));
     s.on('CHANNEL_ACTIVITY', (p) => {
-      qc.setQueryData<ThreadDto>(['thread', p.channelId], (d) => d ? { ...d, lastMessageId: p.messageId } : d);
-      qc.setQueriesData<ThreadDto[]>({ queryKey: ['threads'] }, (d) => d?.map((t) => t.id === p.channelId ? { ...t, lastMessageId: p.messageId } : t));
+      const newReply = (t: ThreadDto): ThreadDto =>
+        t.lastMessageId === p.messageId ? t : { ...t, lastMessageId: p.messageId, ...(t.replies === undefined ? {} : { replies: t.replies + 1 }) };
+      qc.setQueryData<ThreadDto>(['thread', p.channelId], (d) => d && newReply(d));
+      qc.setQueriesData<ThreadDto[]>({ queryKey: ['threads'] }, (d) => d?.map((t) => (t.id === p.channelId ? newReply(t) : t)));
       const mine = p.authorId === useAuth.getState().user?.id;
       const viewing = getVisibleChannels().includes(p.channelId) && document.hasFocus();
       if (p.serverId) {
@@ -119,6 +134,7 @@ export function useRealtime(): void {
         });
         if (!known) void qc.invalidateQueries({ queryKey: qk.dms });
       }
+      refreshOverviews(qc, p.serverId);
       if (mine) localAck(p.channelId, p.messageId);
     });
     s.on('MENTION_CREATE', (p) => {

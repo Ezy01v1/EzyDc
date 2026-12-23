@@ -1,6 +1,7 @@
 import type { UserSelf } from '@ezydc/shared';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
-import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useMatches } from 'react-router';
+import type { AppPage } from './features/app/AppLayout';
 import { Splash } from './components/Splash';
 import { api, ApiError } from './lib/api';
 import { lastUser, rememberUser, startOfflineCache } from './lib/offline';
@@ -24,8 +25,13 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 function GuestOnly({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
-  if (status === 'authed') return <Navigate to="/channels" replace />;
+  if (status === 'authed') return <Navigate to="/channels/@me" replace />;
   return <>{children}</>;
+}
+
+function AppRoutes() {
+  const page = (useMatches().at(-1)?.handle as AppPage | undefined) ?? 'channels';
+  return <><Outlet /><AppLayout page={page} /></>;
 }
 
 const withSuspense = (node: ReactNode) => <Suspense fallback={<Splash />}>{node}</Suspense>;
@@ -34,7 +40,18 @@ const router = createBrowserRouter([
   { path: '/login', element: withSuspense(<GuestOnly><LoginPage /></GuestOnly>) },
   { path: '/register', element: withSuspense(<GuestOnly><RegisterPage /></GuestOnly>) },
   { path: '/invite/:code', element: withSuspense(<RequireAuth><InvitePage /></RequireAuth>) },
-  { path: '/channels/:serverId?/:channelId?', element: withSuspense(<RequireAuth><AppLayout /></RequireAuth>) },
+  {
+    // Un solo diseño para toda la app: así la llamada sigue viva al cambiar de sección.
+    element: withSuspense(<RequireAuth><AppRoutes /></RequireAuth>),
+    children: [
+      { path: '/channels', element: <Navigate to="/channels/@me" replace /> },
+      { path: '/channels/:serverId/:channelId?', element: null, handle: 'channels' satisfies AppPage },
+      { path: '/comunidades', element: null, handle: 'communities' satisfies AppPage },
+      { path: '/salas', element: null, handle: 'rooms' satisfies AppPage },
+      { path: '/buscar', element: null, handle: 'search' satisfies AppPage },
+      { path: '/amigos', element: null, handle: 'friends' satisfies AppPage },
+    ],
+  },
   { path: '*', element: <Navigate to="/channels" replace /> },
 ]);
 

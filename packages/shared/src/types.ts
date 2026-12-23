@@ -25,12 +25,6 @@ export interface VoiceOccupant {
   sharingScreen: boolean;
 }
 
-export interface VoiceOccupant {
-  user: UserPublic;
-  micMuted: boolean;
-  sharingScreen: boolean;
-}
-
 export type ChannelType = 'TEXT' | 'VOICE' | 'ANNOUNCEMENT' | 'CATEGORY' | 'DM' | 'GROUP_DM' | 'THREAD';
 
 export interface ChannelDto {
@@ -47,7 +41,7 @@ export interface ChannelDto {
   starterMessageId?: string | null;
 }
 
-export interface ThreadDto extends ChannelDto { ownerId: string | null; permissions: string }
+export interface ThreadDto extends ChannelDto { ownerId: string | null; permissions: string; /** Solo en listados. */ replies?: number }
 
 export interface RoleDto {
   id: string;
@@ -171,6 +165,8 @@ export interface PublicConfig {
 export interface DmChannelDto extends ChannelDto {
   ownerId: string | null;
   recipients: UserPublic[];
+  /** Presencia de los demás al cargar la lista; luego la mantiene el socket. */
+  presence?: Record<string, PresenceStatus>;
 }
 
 export interface ReadStateDto {
@@ -236,4 +232,65 @@ export interface Page<T> {
   items: T[];
   /** Cursor para la siguiente página o null si no hay más. */
   next: string | null;
+}
+
+/** Último mensaje resumido (menciones ya convertidas a texto). */
+export interface MessagePreview {
+  id: string;
+  author: UserPublic | null;
+  text: string;
+  attachments: number;
+  createdAt: string;
+}
+
+/** Fila de la bandeja: un canal, hilo o conversación con actividad. */
+export interface InboxItem {
+  channelId: string;
+  type: ChannelType;
+  name: string | null;
+  serverId: string | null;
+  serverName: string | null;
+  /** Canal padre, si es un hilo. */
+  parentId: string | null;
+  parentName: string | null;
+  recipients: UserPublic[];
+  replies: number | null;
+  last: MessagePreview;
+}
+
+export interface ThreadOverview {
+  id: string;
+  name: string | null;
+  parentId: string;
+  parentName: string | null;
+  lastMessageId: string | null;
+  replies: number;
+  last: MessagePreview | null;
+}
+
+export interface ServerOverview {
+  memberCount: number;
+  onlineCount: number;
+  /** channelId → último mensaje (solo canales con historial visible). */
+  previews: Record<string, MessagePreview>;
+  threads: ThreadOverview[];
+}
+
+export interface VoiceRoom {
+  channelId: string;
+  name: string | null;
+  canConnect: boolean;
+  occupants: VoiceOccupant[];
+}
+
+export interface VoiceServerRooms {
+  server: ServerSummary;
+  rooms: VoiceRoom[];
+}
+
+export interface RelationshipDto {
+  type: 'FRIEND' | 'BLOCKED' | 'PENDING_INCOMING' | 'PENDING_OUTGOING';
+  target: UserPublic;
+  /** Solo para amistades. */
+  presence?: PresenceStatus;
 }

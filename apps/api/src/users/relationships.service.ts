@@ -1,12 +1,21 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { RelationshipDto } from '@ezydc/shared';
+import { PresenceService } from '../core/presence.service';
 import { PrismaService } from '../core/prisma.service';
 import { userPublicSelect } from '../common/mappers';
 
 @Injectable()
 export class RelationshipsService {
-  constructor(private readonly prisma: PrismaService) {}
-  list(userId: string) {
-    return this.prisma.relationship.findMany({ where: { userId }, select: { type: true, target: { select: userPublicSelect } }, orderBy: { createdAt: 'desc' }, take: 1000 });
+  constructor(private readonly prisma: PrismaService, private readonly presence: PresenceService) {}
+  async list(userId: string): Promise<RelationshipDto[]> {
+    const rows = await this.prisma.relationship.findMany({ where: { userId }, select: { type: true, target: { select: { ...userPublicSelect, status: true } } }, orderBy: { createdAt: 'desc' }, take: 1000 });
+    const conns = await this.presence.counts(rows.map((r) => r.target.id));
+    return rows.map(({ type, target: { status, ...target } }, i) => ({
+      type,
+      target,
+      // La presencia solo se comparte entre amistades.
+      ...(type === 'FRIEND' ? { presence: (conns[i] ?? 0) > 0 && status !== 'INVISIBLE' ? status : 'OFFLINE' as const } : {}),
+    }));
   }
   async request(userId: string, username: string) {
     const target = await this.prisma.user.findUnique({ where: { username }, select: { id: true } });

@@ -40,7 +40,7 @@ interface PendingFile {
   abort: AbortController;
 }
 
-export function Composer({ channel, placeholderName, disabled }: { channel: ChannelDto; placeholderName: string; disabled: boolean }) {
+export function Composer({ channel, placeholderName, disabled, thread = false }: { channel: ChannelDto; placeholderName: string; disabled: boolean; thread?: boolean }) {
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
   const replyTo = useLive((s) => s.replyTo?.channelId === channel.id ? s.replyTo : null);
@@ -293,7 +293,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
 
   return (
     <div
-      className={`relative rounded-lg bg-surface-3 ${dragging ? 'ring-2 ring-accent' : ''}`}
+      className={`composer ${dragging ? 'composer-drop' : ''}`}
       onDragOver={(e) => {
         if (ctx.canAttach && !disabled && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -320,7 +320,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
               >
                 {s.kind === 'user' && <Avatar user={s.user} size={22} />}
                 {s.kind === 'role' && <span className="h-3 w-3 rounded-full" style={{ background: s.color ?? 'var(--fg-subtle)' }} />}
-                {s.kind === 'everyone' && <span aria-hidden>📣</span>}
+                {s.kind === 'everyone' && <Icon name="campaign" size={18} />}
                 <span className="truncate font-medium" style={s.kind === 'role' ? { color: s.color } : undefined}>
                   {s.kind === 'role' ? `@${s.label}` : s.label}
                 </span>
@@ -353,7 +353,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
             Respondiendo a <strong>{displayName(replyTo.author)}</strong>
           </span>
           <button aria-label="Cancelar respuesta" onClick={() => useLive.getState().set({ replyTo: null })}>
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
       )}
@@ -365,12 +365,12 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
                 type="button"
                 aria-label={`Quitar ${f.name}`}
                 onClick={() => removeFile(f)}
-                className="absolute -top-2 -right-2 grid h-5 w-5 place-items-center rounded-full bg-danger text-xs text-white"
+                className="absolute -top-2 -right-2 grid h-5 w-5 place-items-center rounded-full bg-surface-3 text-fg"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
               <div className="grid h-20 place-items-center overflow-hidden rounded bg-surface-0">
-                {f.preview ? <img src={f.preview} alt="" className="h-full w-full object-cover" /> : <span className="text-3xl">📄</span>}
+                {f.preview ? <img src={f.preview} alt="" className="h-full w-full object-cover" /> : <Icon name="description" size={30} />}
               </div>
               <div className="mt-1 truncate text-xs">{f.name}</div>
               <div className={`text-[0.65rem] ${f.status === 'error' ? 'text-danger' : 'text-fg-subtle'}`}>
@@ -394,9 +394,9 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
               title="Adjuntar archivos"
               aria-label="Adjuntar archivos"
               onClick={() => fileInput.current?.click()}
-              className="grid h-12 w-11 shrink-0 place-items-center text-xl text-fg-muted hover:text-fg"
+              className="composer-button"
             >
-              <Icon name="plus" size={21} />
+              <Icon name="attach_file" size={21} />
             </button>
             <input
               ref={fileInput}
@@ -425,7 +425,7 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
           disabled={disabled}
           rows={Math.min(10, text.split('\n').length)}
           maxLength={4000}
-          placeholder={disabled ? (channel.archived ? 'Este hilo está archivado. Reábrelo para continuar.' : 'No tienes permiso para enviar mensajes aquí') : `Enviar mensaje a ${placeholderName}`}
+          placeholder={disabled ? (channel.archived ? 'Este hilo está archivado. Reábrelo para continuar.' : 'No tienes permiso para enviar mensajes aquí') : thread ? 'Responder en el hilo…' : ctx.serverId ? `Escribir en ${placeholderName}…` : `Escribe a ${placeholderName}…`}
           aria-label="Mensaje"
           aria-autocomplete="list"
           className={`block max-h-60 w-full resize-none bg-transparent py-3 pr-2 text-[0.95rem] outline-none placeholder:text-fg-subtle disabled:cursor-not-allowed ${
@@ -441,9 +441,9 @@ export function Composer({ channel, placeholderName, disabled }: { channel: Chan
             // stopPropagation: si no, el "clic fuera" del selector lo cerraría y este clic lo reabriría.
             onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())}
             onClick={() => setPicker((p) => !p)}
-            className="grid h-12 w-11 shrink-0 place-items-center text-xl grayscale hover:grayscale-0"
+            className="composer-button"
           >
-            <Icon name="smile" size={21} />
+            <Icon name="mood" size={21} />
           </button>
         )}
         {!disabled && <button type="button" className="composer-send" aria-label="Enviar mensaje" disabled={busy || (!text.trim() && ready.length === 0)} onClick={() => void send()}><Icon name="send" size={18} /></button>}

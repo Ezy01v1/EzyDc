@@ -9,6 +9,7 @@ const { CacheService } = require('../dist/core/cache.service');
 const { PresenceService } = require('../dist/core/presence.service');
 const { AuthGuard } = require('../dist/auth/auth.guard');
 const { RedisThrottlerStorage } = require('../dist/common/redis-throttler.storage');
+const { previewText } = require('../dist/overview/overview.service');
 const { MessagesService } = require('../dist/messages/messages.service');
 const { CleanupService } = require('../dist/storage/cleanup.service');
 const { PermissionsService } = require('../dist/core/permissions.service');
@@ -129,4 +130,12 @@ test('reopening a thread starts a fresh inactivity period', async () => {
   service.get = async () => ({ ...channel, permissions: '0' });
   await service.archive('t','u',false);
   assert.equal(data.archived,false); assert.ok(data.threadLastActiveAt instanceof Date);
+});
+
+test('message previews hide internal markup and stay on one short line', () => {
+  const id = '01a2a434-e2f5-7dd2-b19a-f8a220c03543';
+  assert.equal(previewText(`Hola <@${id}>\n\nmira  <:risa:${id}>`, new Map([[id, 'Lucía']])), 'Hola @Lucía mira :risa:');
+  assert.equal(previewText(`<@${id}> <@&${id}>`, new Map()), '@usuario @rol');
+  const long = previewText('😀'.repeat(400), new Map());
+  assert.ok(long.endsWith('…') && !long.includes('\uFFFD') && [...long].length < 400);
 });

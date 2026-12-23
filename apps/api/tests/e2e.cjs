@@ -61,6 +61,7 @@ async function main() {
     await b.call(`/users/me/relationships/${a.user.id}`,'PUT',{action:'remove'},204);
     const server = await a.call('/servers','POST',{name:`E2E ${suffix}`},201); servers.push(server.id);
     const invite = await a.call(`/servers/${server.id}/invites`,'POST',{},201);
+    await b.call(`/servers/${server.id}/overview`,'GET',undefined,404);
     await b.call(`/invites/${invite.code}`,'POST',{},201);
     await c.call(`/invites/${invite.code}`,'POST',{},201);
     let detail = await a.call(`/servers/${server.id}`);
@@ -99,6 +100,21 @@ async function main() {
     await a.call(`/channels/${category.id}/overwrites/${server.id}`,'PUT',{type:'ROLE',allow:'0',deny:P.VIEW_CHANNEL.toString()});
     await a.call(`/channels/${privateCh.id}/sync-permissions`,'POST',{},204);
     await b.call(`/channels/${privateCh.id}/messages`,'GET',undefined,404);
+    // Vistas de resumen: nada de un canal privado se filtra a quien no puede verlo.
+    const secret = await a.call(`/channels/${privateCh.id}/messages`,'POST',{content:'solo para el equipo'},201);
+    const secretThread = await a.call(`/channels/${privateCh.id}/threads`,'POST',{messageId:secret.id,name:'Reservado'},201);
+    await a.call(`/channels/${secretThread.id}/messages`,'POST',{content:'respuesta reservada'},201);
+    const secretRoom = await a.call(`/servers/${server.id}/channels`,'POST',{type:'VOICE',name:'sala-reservada',parentId:category.id},201);
+    await a.call(`/channels/${secretRoom.id}/sync-permissions`,'POST',{},204);
+    for (const path of ['/users/me/inbox',`/servers/${server.id}/overview`,'/voice/rooms']) {
+      const seen = JSON.stringify(await b.call(path));
+      for (const hidden of ['solo para el equipo','respuesta reservada','Reservado','sala-reservada']) assert.ok(!seen.includes(hidden),`${path} filtra "${hidden}"`);
+    }
+    const mine = await a.call(`/servers/${server.id}/overview`);
+    assert.equal(mine.memberCount,3); assert.equal(mine.previews[privateCh.id].text,'solo para el equipo');
+    assert.ok(JSON.stringify(await a.call('/voice/rooms')).includes('sala-reservada'));
+    assert.ok((await b.call('/users/me/inbox')).length>0);
+    assert.deepEqual((await b.call(`/users/${a.user.id}/mutual-servers`)).map((s)=>s.id),[server.id]);
     const role = await a.call(`/servers/${server.id}/roles`,'POST',{name:'reader',permissions:'0'},201);
     await a.call(`/channels/${privateCh.id}/overwrites/${role.id}`,'PUT',{type:'ROLE',allow:P.VIEW_CHANNEL.toString(),deny:'0'});
     await a.call(`/servers/${server.id}/members/${b.user.id}/roles/${role.id}`,'PUT');

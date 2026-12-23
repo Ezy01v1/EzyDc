@@ -11,7 +11,10 @@ import { api } from '../../../lib/api';
 import { qk } from '../../../lib/queryClient';
 import { byPositionDesc, canEditRole, fromHex, hex, myTopPosition } from '../../../lib/roles';
 import { useAuth } from '../../../stores/auth';
-import { Toggle } from './SettingsShell';
+import { Icon } from '../../../components/Icon';
+import { confirmAction, toast } from '../../../stores/ui';
+import { FieldError } from '../modals/AddServerModal';
+import { SettingsHeader, Toggle } from './SettingsShell';
 
 export function RolesTab({ server }: { server: ServerDetail }) {
   const qc = useQueryClient();
@@ -45,6 +48,20 @@ export function RolesTab({ server }: { server: ServerDetail }) {
     if (!dragged || dragged.id === target.id || target.id === server.id) return;
     const order = roles.filter((r) => r.id !== server.id && r.id !== dragged.id);
     order.splice(order.indexOf(target), 0, dragged);
+    await saveOrder(order);
+  }
+
+  async function move(role: RoleDto, delta: -1 | 1) {
+    const order = roles.filter((r) => r.id !== server.id);
+    const from = order.indexOf(role);
+    const other = order[from + delta];
+    if (!other || !canEditRole(other, server, top)) return;
+    order[from] = other;
+    order[from + delta] = role;
+    await saveOrder(order);
+  }
+
+  async function saveOrder(order: RoleDto[]) {
     setError(null);
     // Optimista
     qc.setQueryData<ServerDetail>(qk.server(server.id), (d) =>
@@ -60,19 +77,11 @@ export function RolesTab({ server }: { server: ServerDetail }) {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold">Roles</h1>
-          <p className="text-sm text-fg-muted">Arrastra para cambiar la jerarquía. Los roles más altos mandan sobre los de abajo.</p>
-        </div>
-        <button className="btn-primary shrink-0" onClick={() => void createRole()}>
-          Crear rol
-        </button>
-      </div>
-      {error && <p className="mb-4 rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}
+      <SettingsHeader title="Roles" action={<button className="btn-primary" onClick={() => void createRole()}><Icon name="add" size={18} />Nuevo rol</button>}>Los roles más altos mandan sobre los de abajo. Arrastra o usa las flechas para ordenarlos.</SettingsHeader>
+      {error && <FieldError>{error}</FieldError>}
 
-      <div className="flex flex-col gap-6 md:flex-row">
-        <ul className="flex shrink-0 flex-col gap-0.5 md:w-52" aria-label="Lista de roles">
+      <div className="split-settings">
+        <ul className="card role-list" aria-label="Lista de roles">
           {roles.map((r) => {
             const movable = r.id !== server.id && canEditRole(r, server, top);
             return (
@@ -84,17 +93,17 @@ export function RolesTab({ server }: { server: ServerDetail }) {
                 onDrop={() => void onDrop(r)}
                 className={dragId === r.id ? 'opacity-40' : ''}
               >
+                <span className="role-handle">{movable && <Icon name="drag_indicator" size={18} />}</span>
                 <button
                   onClick={() => setSelectedId(r.id)}
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
-                    selected?.id === r.id ? 'bg-surface-3' : 'hover:bg-surface-3/60'
-                  }`}
+                  className="nav-item"
+                  aria-current={selected?.id === r.id ? 'true' : undefined}
                 >
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: r.color ? hex(r.color) : 'var(--fg-subtle)' }} />
                   <span className="flex-1 truncate">{r.name}</span>
-                  {!canEditRole(r, server, top) && <span title="Por encima de tu rol">🔒</span>}
-                  {movable && <span className="cursor-grab text-fg-subtle" aria-hidden>⋮⋮</span>}
+                  {!canEditRole(r, server, top) && <span title="Por encima de tu rol"><Icon name="lock" size={16} /></span>}
                 </button>
+                {movable && <span className="role-move"><button className="icon-button" aria-label={`Subir ${r.name}`} title="Subir" onClick={() => void move(r, -1)}><Icon name="expand_more" size={16} className="rotate-180" /></button><button className="icon-button" aria-label={`Bajar ${r.name}`} title="Bajar" onClick={() => void move(r, 1)}><Icon name="expand_more" size={16} /></button></span>}
               </li>
             );
           })}
@@ -160,6 +169,7 @@ function RoleEditor({
         body: isEveryone ? { permissions: perms.toString() } : { name, color, hoist, mentionable, permissions: perms.toString() },
       });
       await onSaved();
+      toast('Rol guardado');
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Error');
     } finally {
@@ -168,7 +178,7 @@ function RoleEditor({
   }
 
   async function remove() {
-    if (!window.confirm(`¿Borrar el rol "${role.name}"?`)) return;
+    if (!(await confirmAction({ title: 'Eliminar rol', body: `Quienes tengan «${role.name}» perderán sus permisos.`, action: 'Eliminar' }))) return;
     try {
       await api(`/servers/${server.id}/roles/${role.id}`, { method: 'DELETE' });
       onDeleted();
@@ -180,39 +190,40 @@ function RoleEditor({
   const toggle = (bit: bigint, on: boolean) => setPerms((p) => (on ? p | bit : p & ~bit));
 
   return (
-    <section className="min-w-0 flex-1">
+    <section className="card min-w-0">
+      <h2 className="mb-4 flex items-center gap-2"><span className="swatch swatch-sm" style={{ background: color ? hex(color) : 'var(--fg-subtle)' }} />{role.name}</h2>
       {!editable && (
-        <p className="mb-4 rounded bg-warn/15 px-3 py-2 text-sm text-warn">Este rol está por encima o al nivel del tuyo: solo lectura.</p>
+        <p className="notice notice-warn mb-4">Este rol está por encima o al nivel del tuyo: solo lectura.</p>
       )}
       {!isEveryone && (
         <div className="mb-6 grid gap-4 sm:grid-cols-[1fr_auto]">
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-bold tracking-wide text-fg-muted uppercase">Nombre</span>
+          <label className="field">
+            <span>Nombre del rol</span>
             <input className="input" value={name} maxLength={100} disabled={!editable} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-bold tracking-wide text-fg-muted uppercase">Color</span>
+          <label className="field">
+            <span>Color</span>
             <input
               type="color"
               value={color ? hex(color) : '#99aab5'}
               disabled={!editable}
               onChange={(e) => setColor(fromHex(e.target.value))}
-              className="h-9 w-16 cursor-pointer rounded bg-transparent"
+              className="color-input"
             />
           </label>
           <Row label="Mostrar por separado" hint="Agrupa a sus miembros en la lista de miembros.">
-            <Toggle checked={hoist} onChange={setHoist} disabled={!editable} />
+            <Toggle label="Mostrar por separado" checked={hoist} onChange={setHoist} disabled={!editable} />
           </Row>
           <Row label="Mencionable" hint="Cualquiera puede @mencionar este rol.">
-            <Toggle checked={mentionable} onChange={setMentionable} disabled={!editable} />
+            <Toggle label="Mencionable" checked={mentionable} onChange={setMentionable} disabled={!editable} />
           </Row>
         </div>
       )}
-      {isEveryone && <p className="mb-6 text-sm text-fg-muted">Permisos por defecto de todos los miembros del servidor.</p>}
+      {isEveryone && <p className="mb-6 text-sm text-fg-muted">Permisos por defecto de todas las personas de la comunidad.</p>}
 
       {PERMISSION_GROUPS.map((g) => (
         <div key={g.title} className="mb-6">
-          <h3 className="mb-2 text-xs font-bold tracking-wide text-fg-subtle uppercase">{g.title}</h3>
+          <h3 className="mb-1">{g.title}</h3>
           <div className="divide-y divide-surface-3">
             {g.items.map((it) => {
               const bit = Permission[it.key];
@@ -221,7 +232,7 @@ function RoleEditor({
               const locked = !editable || (!on && !canGrant(bit));
               return (
                 <Row key={it.key} label={it.label} hint={it.description} danger={it.key === 'ADMINISTRATOR'}>
-                  <Toggle checked={on} onChange={(v) => toggle(bit, v)} disabled={locked} />
+                  <Toggle label={it.label} checked={on} onChange={(v) => toggle(bit, v)} disabled={locked} />
                 </Row>
               );
             })}
@@ -230,16 +241,16 @@ function RoleEditor({
       ))}
 
       {editable && (
-        <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-surface-3 bg-surface-2 py-3">
+        <div className="sticky-actions">
           {!isEveryone ? (
-            <button className="btn-ghost text-danger" onClick={() => void remove()}>
-              Borrar rol
+            <button className="btn-outline-danger" onClick={() => void remove()}>
+              <Icon name="delete" size={18} />Eliminar rol
             </button>
           ) : (
             <span />
           )}
           <button className="btn-primary" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? 'Guardando…' : 'Guardar cambios'}
+            Guardar
           </button>
         </div>
       )}

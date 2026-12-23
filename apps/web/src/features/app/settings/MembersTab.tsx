@@ -6,6 +6,11 @@ import { api } from '../../../lib/api';
 import { displayName } from '../../../lib/format';
 import { qk } from '../../../lib/queryClient';
 import { byPositionDesc, hex, myTopPosition } from '../../../lib/roles';
+import { Icon } from '../../../components/Icon';
+import { Menu, MenuItem } from '../../../components/Menu';
+import { plural } from '../../../lib/format';
+import { FieldError } from '../modals/AddServerModal';
+import { SettingsHeader } from './SettingsShell';
 import { useAuth } from '../../../stores/auth';
 
 export function MembersTab({ server }: { server: ServerDetail }) {
@@ -42,52 +47,41 @@ export function MembersTab({ server }: { server: ServerDetail }) {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold">Miembros</h1>
-      <p className="mb-4 text-sm text-fg-muted">{data?.items.length ?? 0} miembros · solo puedes asignar roles por debajo del tuyo.</p>
-      <input className="input mb-4" placeholder="Buscar miembro" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      {error && <p className="mb-4 rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}
+      <SettingsHeader title="Miembros">{plural(data?.items.length ?? 0, 'miembro', 'miembros')}. Solo puedes asignar roles por debajo del tuyo.</SettingsHeader>
+      <label className="search-field mb-4"><Icon name="search" size={18} /><input type="search" aria-label="Buscar miembro" placeholder="Buscar por nombre…" value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
+      {error && <FieldError>{error}</FieldError>}
 
-      <ul className="divide-y divide-surface-3">
+      <ul className="card person-list">
         {members.map((m) => {
           const missing = assignable.filter((r) => !m.roleIds.includes(r.id));
           return (
-            <li key={m.user.id} className="flex flex-wrap items-center gap-3 py-3">
+            <li key={m.user.id} className="person-row person-wrap">
               <Avatar user={m.user} size={36} />
               <div className="min-w-32 flex-1">
                 <div className="truncate text-sm font-semibold">
                   {m.nickname ?? displayName(m.user)}
-                  {server.ownerId === m.user.id && <span title="Dueño" className="ml-1">👑</span>}
+                  {server.ownerId === m.user.id && <span className="tag ml-2">Creó la comunidad</span>}
                 </div>
-                <div className="truncate text-xs text-fg-subtle">{m.user.username}</div>
+                <div className="truncate text-xs text-fg-subtle">@{m.user.username}</div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {roles
                   .filter((r) => m.roleIds.includes(r.id))
                   .map((r) => (
-                    <span key={r.id} className="flex items-center gap-1 rounded bg-surface-0 px-2 py-0.5 text-xs">
+                    <span key={r.id} className="tag">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.color ? hex(r.color) : 'var(--fg-subtle)' }} />
                       {r.name}
                       {r.position < top && (
-                        <button aria-label={`Quitar ${r.name}`} className="ml-0.5 text-fg-subtle hover:text-danger" onClick={() => void setRole(m, r.id, false)}>
-                          ✕
+                        <button aria-label={`Quitar ${r.name}`} className="ml-0.5 hover:text-danger" onClick={() => void setRole(m, r.id, false)}>
+                          <Icon name="close" size={14} />
                         </button>
                       )}
                     </span>
                   ))}
                 {missing.length > 0 && (
-                  <select
-                    aria-label="Añadir rol"
-                    className="rounded bg-surface-0 px-1.5 py-0.5 text-xs text-fg-muted"
-                    value=""
-                    onChange={(e) => e.target.value && void setRole(m, e.target.value, true)}
-                  >
-                    <option value="">+ rol</option>
-                    {missing.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Menu label={`Añadir rol a ${displayName(m.user)}`} trigger={<span className="text-button"><Icon name="add" size={16} />Añadir rol</span>}>
+                    {missing.map((r) => <MenuItem key={r.id} onClick={() => void setRole(m, r.id, true)}>{r.name}</MenuItem>)}
+                  </Menu>
                 )}
               </div>
             </li>

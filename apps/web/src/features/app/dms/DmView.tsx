@@ -1,166 +1,173 @@
-import type { DmChannelDto, UserPublic } from '@ezydc/shared';
+import type { DmChannelDto, PresenceStatus, ServerListItem, UserPublic } from '@ezydc/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Avatar } from '../../../components/Avatar';
-import { api } from '../../../lib/api';
-import { displayName } from '../../../lib/format';
-import { qk } from '../../../lib/queryClient';
-import { isMuted, isUnread, mentionCount, useReadIndex } from '../../../lib/unread';
-import { useAuth } from '../../../stores/auth';
-import { useLive } from '../../../stores/live';
-import type { ChatContext } from '../chat/chatContext';
-import { UserPanel } from '../UserPanel';
-import { NewDmModal } from './NewDmModal';
-import { FriendsPanel } from './FriendsPanel';
-import { GroupSettings } from './GroupSettings';
-import { ContextBanner } from '../ContextBanner';
-import { SpaceOverview } from '../SpaceOverview';
+import { Avatar, PRESENCE_LABEL } from '../../../components/Avatar';
 import { Icon } from '../../../components/Icon';
-import { Modal } from '../../../components/Modal';
+import { EmptyState, ListSkeleton } from '../../../components/States';
+import { api } from '../../../lib/api';
+import { displayName, listTime, plural, uuidTime } from '../../../lib/format';
+import { qk } from '../../../lib/queryClient';
+import { isMuted, isUnread, mentionCount, toggleMute, useReadIndex } from '../../../lib/unread';
+import { useMediaQuery } from '../../../lib/useMediaQuery';
+import { useLive } from '../../../stores/live';
+import { confirmAction, errorText, toast } from '../../../stores/ui';
+import { GroupSettings } from './GroupSettings';
+import { NewDmModal } from './NewDmModal';
+import { useDmContext } from './useDmContext';
 
 const ChatView = lazy(() => import('../chat/ChatView'));
 
 export const dmTitle = (d: DmChannelDto) => d.name ?? (d.recipients.map((r) => displayName(r)).join(', ') || 'Grupo vacío');
 
-export function DmView({ channelId }: { channelId?: string }) {
-  const me = useAuth((s) => s.user);
-  const mobileSidebar = useLive((s) => s.mobileSidebar);
+export function DmView({ channelId }: { channelId: string }) {
   const { data: dms, isPending } = useQuery({ queryKey: qk.dms, queryFn: () => api<DmChannelDto[]>('/users/me/channels') });
   const dm = dms?.find((d) => d.id === channelId);
-  const [editing, setEditing] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const other = dm?.type === 'DM' ? dm.recipients[0] : undefined;
-  const presence = useLive((s) => other ? s.presence[other.id] : undefined);
-  const profile = useQuery({ queryKey: ['profile', other?.id], queryFn: () => api<UserPublic & { bio: string | null; customStatus: string | null; bannerUrl: string | null }>(`/users/${other!.id}`), enabled: !!other, staleTime: 60_000 });
-
-  const context = useMemo<ChatContext>(
-    () => ({
-      serverId: null,
-      roles: [],
-      myRoleIds: [],
-      people: [...(dm?.recipients ?? []), ...(me ? [me] : [])],
-      canMentionEveryone: false,
-      canAttach: true,
-      canReact: true,
-    }),
-    [dm?.recipients, me],
-  );
+  const presence = useLive((s) => (other ? s.presence[other.id] : undefined));
+  const wide = useMediaQuery('(min-width: 1180px)');
+  const [panel, setPanel] = useState(true);
+  const [drawer, setDrawer] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const context = useDmContext(dm);
+  const showPanel = wide ? panel : drawer;
+  const togglePanel = () => (wide ? setPanel(!panel) : setDrawer(!drawer));
 
   return (
-    <div className={`workspace-view ${mobileSidebar ? 'sidebar-open' : ''}`}>
-      <DmSidebar dms={dms ?? []} activeId={channelId} className={mobileSidebar ? 'flex' : 'hidden md:flex'} />
-      <ContextBanner title={dm ? dmTitle(dm) : 'Tu gente. Tu espacio.'} eyebrow={dm ? (dm.type === 'GROUP_DM' ? 'GRUPO PRIVADO' : 'EN CONVERSACIÓN CON') : 'AMIGOS Y CONEXIONES'} subtitle={other ? `@${other.username}` : dm ? `${dm.recipients.length + 1} personas` : 'Una buena conversación empieza aquí'} user={profile.data ?? other} bannerUrl={profile.data?.bannerUrl} presence={presence} about={profile.data?.bio ?? (dm?.type === 'GROUP_DM' ? 'Un espacio para compartir con tu grupo.' : undefined)} detail={profile.data?.customStatus} action={other ? <button className="banner-profile-button" onClick={() => setProfileOpen(true)}>Ver perfil <span aria-hidden="true">↗</span></button> : undefined} />
-      <div className="conversation-stage">
+    <div className="chat-layout">
+      <DmSidebar dms={dms ?? []} pending={isPending} activeId={channelId} />
       {dm ? (
-        <Suspense fallback={<div className="flex-1" />}>
+        <Suspense fallback={<div className="chat-panel"><ListSkeleton label="Cargando mensajes" /></div>}>
           <ChatView
             key={dm.id}
             channel={dm}
             title={dmTitle(dm)}
-            icon={dm.type === 'GROUP_DM' ? '👥' : '@'}
+            backTo="/channels/@me"
+            leading={other ? <button className="avatar-button" aria-label={`Ver perfil de ${displayName(other)}`} onClick={togglePanel}><Avatar user={other} size={36} presence={presence} /></button> : <span className="glyph glyph-sm"><Icon name="group" size={18} /></span>}
+            subtitle={other ? (presence ? <span className="presence-text" data-presence={presence}>{PRESENCE_LABEL[presence]}</span> : `@${other.username}`) : plural(dm.recipients.length + 1, 'persona', 'personas')}
             canSend
             canManageMessages={false}
             context={context}
-            headerActions={dm.type === 'GROUP_DM' ? <button className="btn-ghost" onClick={() => setEditing(true)}>Editar grupo</button> : <button className="btn-ghost chat-header-action" aria-label="Ver perfil" onClick={() => setProfileOpen(true)}><Icon name="users" size={17} /><span>Perfil</span></button>}
+            headerActions={
+              <>
+                {dm.type === 'GROUP_DM' && <button className="btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={16} /><span className="hide-sm">Editar grupo</span></button>}
+                <button className="icon-button" aria-label={other ? 'Ver perfil' : 'Ver personas'} title={other ? 'Perfil' : 'Personas'} aria-pressed={showPanel} onClick={togglePanel}><Icon name={other ? 'person' : 'group'} /></button>
+              </>
+            }
           />
+          {showPanel && (other
+            ? <ProfilePanel user={other} dm={dm} presence={presence} onClose={wide ? undefined : () => setDrawer(false)} />
+            : <GroupPanel dm={dm} onClose={wide ? undefined : () => setDrawer(false)} />)}
         </Suspense>
       ) : (
-        !channelId ? <main className="friends-stage min-w-0 flex-1 overflow-y-auto">
-          <FriendsPanel />
-        </main> : <main className="grid flex-1 place-items-center p-6 text-center">
-          <div>
-            <h1 className="text-2xl font-bold">{channelId && !isPending ? 'Conversación no encontrada' : 'Mensajes directos'}</h1>
-            <p className="mt-2 text-fg-muted">Abre una conversación a la izquierda, o pulsa sobre alguien en la lista de miembros.</p>
-          </div>
+        <main className="chat-panel">
+          {isPending ? <ListSkeleton label="Cargando conversación" /> : <EmptyState icon="chat_bubble" title="Conversación no encontrada" action={<Link className="btn-primary" to="/channels/@me">Volver al inicio</Link>}>Puede que la hayas cerrado o que ya no formes parte del grupo.</EmptyState>}
         </main>
       )}
-      </div>
       {editing && dm?.type === 'GROUP_DM' && <GroupSettings dm={dm} onClose={() => setEditing(false)} />}
-      {profileOpen && other && <Modal title={displayName(profile.data ?? other)} onClose={() => setProfileOpen(false)}><div className="profile-dialog">{profile.data?.bannerUrl && <img className="profile-dialog-cover" src={profile.data.bannerUrl} alt="Banner del perfil" />}<Avatar user={profile.data ?? other} size={72} presence={presence} /><p className="text-sm text-fg-muted">@{other.username}</p>{profile.data?.customStatus && <p>{profile.data.customStatus}</p>}{profile.data?.bio && <p className="whitespace-pre-wrap">{profile.data.bio}</p>}</div><button className="btn-ghost mt-5" onClick={() => setProfileOpen(false)}>Cerrar</button></Modal>}
     </div>
   );
 }
 
-function DmSidebar({ dms, activeId, className }: { dms: DmChannelDto[]; activeId?: string; className: string }) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
+function DmSidebar({ dms, pending, activeId }: { dms: DmChannelDto[]; pending: boolean; activeId: string }) {
   const idx = useReadIndex();
   const presence = useLive((s) => s.presence);
   const [creating, setCreating] = useState(false);
-  const [filter, setFilter] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const unread = (d: DmChannelDto) => !isMuted(idx, d.id) && isUnread(idx, d.id, d.lastMessageId);
-  const visible = dms.filter((d) => dmTitle(d).toLocaleLowerCase().includes(filter.toLocaleLowerCase()) && (!unreadOnly || unread(d)));
-
-  async function close(e: React.MouseEvent, d: DmChannelDto) {
-    e.preventDefault();
-    if (d.type === 'GROUP_DM' && !window.confirm(`¿Salir del grupo "${dmTitle(d)}"?`)) return;
-    await api(`/channels/${d.id}/recipients/@me`, { method: 'DELETE' });
-    qc.setQueryData<DmChannelDto[]>(qk.dms, (l) => l?.filter((x) => x.id !== d.id));
-    if (d.id === activeId) navigate('/channels/@me', { replace: true });
-  }
-
+  const visible = dms.filter((d) => !unreadOnly || unread(d) || d.id === activeId);
   return (
-    <aside className={`${className} workspace-sidebar`}>
-      <SpaceOverview subtitle={`${dms.length} ${dms.length === 1 ? 'conversación' : 'conversaciones'}`} />
-      <div className="sidebar-body">
-      <div className="flex h-12 items-center justify-between border-b border-surface-0 px-4">
-        <span className="text-sm font-semibold">Conversaciones</span>
-        <button className="text-xl text-fg-muted hover:text-fg" title="Nuevo mensaje o grupo" aria-label="Nuevo mensaje o grupo" onClick={() => setCreating(true)}>
-          <Icon name="plus" size={18} />
-        </button>
-      </div>
-      <label className="sidebar-search"><Icon name="search" size={15} /><input aria-label="Buscar conversaciones" placeholder="Encuentra a tu gente" value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
-      <div className="conversation-filters"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Todos <span>{dms.length}</span></button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>No leídos <span>{dms.filter(unread).length}</span></button></div>
-      <nav className="flex-1 overflow-y-auto px-2 py-2" aria-label="Conversaciones">
-        <Link to="/channels/@me" onClick={() => useLive.getState().set({ mobileSidebar: false })} className="friends-nav-link"><Icon name="users" size={18} />Amigos</Link>
-        {dms.length === 0 && <p className="px-2 py-4 text-sm text-fg-subtle">Aún no tienes conversaciones.</p>}
-        {dms.length > 0 && visible.length === 0 && <p className="px-2 py-4 text-sm text-fg-muted">No hay conversaciones que coincidan.</p>}
+    <aside className="side-panel" aria-label="Mensajes">
+      <div className="side-head"><h2>Mensajes</h2><button className="icon-button" title="Nuevo mensaje" aria-label="Nuevo mensaje" onClick={() => setCreating(true)}><Icon name="edit_square" /></button></div>
+      <div className="chips px-3" role="group" aria-label="Filtrar conversaciones"><button aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>Todos</button><button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>No leídos</button></div>
+      <nav aria-label="Conversaciones">
+        {pending && <ListSkeleton rows={4} />}
+        {!pending && !visible.length && <p className="hint p-3">{unreadOnly ? 'Todo leído.' : 'Aún no tienes conversaciones.'}</p>}
         {visible.map((d) => {
-          const active = d.id === activeId;
-          const unread = !active && !isMuted(idx, d.id) && isUnread(idx, d.id, d.lastMessageId);
-          const mentions = active ? 0 : mentionCount(idx, d.id);
           const other = d.recipients[0] ?? null;
+          const mentions = d.id === activeId ? 0 : mentionCount(idx, d.id);
           return (
-            <div key={d.id} className="dm-row" data-active={active || undefined}>
-            <Link
-              to={`/channels/@me/${d.id}`}
-              onClick={() => useLive.getState().set({ mobileSidebar: false })}
-              className={`dm-link group flex items-center gap-3 rounded px-2 py-1.5 ${
-                active ? 'bg-surface-3 text-fg' : unread ? 'text-fg hover:bg-surface-3/60' : 'text-fg-subtle hover:bg-surface-3/60 hover:text-fg-muted'
-              }`}
-            >
-              {d.type === 'GROUP_DM' ? (
-                <div className="group-dm-avatar"><Icon name="users" size={19} /></div>
-              ) : (
-                <Avatar user={other} size={32} presence={other ? (presence[other.id] ?? undefined) : undefined} />
-              )}
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className={`truncate text-sm ${unread ? 'font-semibold' : ''}`}>{dmTitle(d)}</div>
-                <div className="mt-1 truncate text-xs text-fg-subtle">{d.type === 'GROUP_DM' ? `${d.recipients.length + 1} miembros` : other ? `@${other.username}` : 'Conversación privada'}</div>
-              </div>
-              {mentions > 0 && (
-                <span className="grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[0.65rem] font-bold text-white">
-                  {mentions > 99 ? '99+' : mentions}
-                </span>
-              )}
+            <Link key={d.id} to={`/channels/@me/${d.id}`} className="dm-item" aria-current={d.id === activeId ? 'page' : undefined} data-unread={(d.id !== activeId && unread(d)) || undefined}>
+              {d.type === 'GROUP_DM' ? <span className="glyph"><Icon name="group" /></span> : <Avatar user={other} size={36} presence={other ? presence[other.id] : undefined} />}
+              <span className="min-w-0 flex-1"><strong className="block truncate">{dmTitle(d)}</strong><small className="block truncate">{d.type === 'GROUP_DM' ? plural(d.recipients.length + 1, 'persona', 'personas') : `@${other?.username ?? ''}`}</small></span>
+              {mentions > 0 ? <span className="count">{mentions > 99 ? '99+' : mentions}</span> : d.lastMessageId && <time>{listTime(uuidTime(d.lastMessageId))}</time>}
             </Link>
-              <button
-                onClick={(e) => void close(e, d)}
-                title={d.type === 'GROUP_DM' ? 'Salir del grupo' : 'Cerrar conversación'}
-                aria-label={d.type === 'GROUP_DM' ? 'Salir del grupo' : 'Cerrar conversación'}
-                className="dm-close text-fg-subtle hover:text-fg"
-              >
-                ✕
-              </button>
-            </div>
           );
         })}
       </nav>
-      <UserPanel />
-      </div>
       {creating && <NewDmModal onClose={() => setCreating(false)} />}
+    </aside>
+  );
+}
+
+/** Cerrar la conversación (1:1) o salir del grupo. */
+function useCloseDm(dm: DmChannelDto) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return async () => {
+    if (dm.type === 'GROUP_DM' && !(await confirmAction({ title: 'Salir del grupo', body: `Dejarás de recibir los mensajes de «${dmTitle(dm)}».`, action: 'Salir' }))) return;
+    try {
+      await api(`/channels/${dm.id}/recipients/@me`, { method: 'DELETE' });
+      navigate('/channels/@me', { replace: true });
+      qc.setQueryData<DmChannelDto[]>(qk.dms, (l) => l?.filter((x) => x.id !== dm.id));
+      void qc.invalidateQueries({ queryKey: qk.inbox });
+    } catch (e) { toast(errorText(e), 'error'); }
+  };
+}
+
+type Profile = UserPublic & { bio: string | null; customStatus: string | null; bannerUrl: string | null };
+
+function PanelActions({ dm, children }: { dm: DmChannelDto; children?: React.ReactNode }) {
+  const idx = useReadIndex();
+  const muted = isMuted(idx, dm.id);
+  const close = useCloseDm(dm);
+  return (
+    <div className="profile-actions">
+      <button className="btn-secondary" onClick={() => void toggleMute(dm.id, !muted)}><Icon name={muted ? 'notifications' : 'notifications_off'} size={18} />{muted ? 'Dejar de silenciar' : 'Silenciar'}</button>
+      <button className={dm.type === 'GROUP_DM' ? 'btn-outline-danger' : 'btn-secondary'} onClick={() => void close()}><Icon name={dm.type === 'GROUP_DM' ? 'logout' : 'close'} size={18} />{dm.type === 'GROUP_DM' ? 'Salir del grupo' : 'Cerrar conversación'}</button>
+      {children}
+    </div>
+  );
+}
+
+function ProfilePanel({ user, dm, presence, onClose }: { user: UserPublic; dm: DmChannelDto; presence?: PresenceStatus; onClose?: () => void }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['profile', user.id], queryFn: () => api<Profile>(`/users/${user.id}`), staleTime: 60_000 });
+  const { data: mutual = [] } = useQuery({ queryKey: ['mutual', user.id], queryFn: () => api<ServerListItem[]>(`/users/${user.id}/mutual-servers`), staleTime: 60_000 });
+  async function block() {
+    if (!(await confirmAction({ title: `Bloquear a ${displayName(user)}`, body: 'No podrá escribirte por mensaje directo. Puedes desbloquear desde Amigos.', action: 'Bloquear' }))) return;
+    try {
+      await api(`/users/me/relationships/${user.id}`, { method: 'PUT', body: { action: 'block' } });
+      void qc.invalidateQueries({ queryKey: qk.relationships });
+      toast(`Has bloqueado a ${displayName(user)}`);
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
+  return (
+    <aside className="profile-panel" data-drawer={!!onClose || undefined} aria-label={`Perfil de ${displayName(user)}`}>
+      {onClose && <div className="panel-bar"><h2>Perfil</h2><button className="icon-button" aria-label="Cerrar perfil" onClick={onClose}><Icon name="close" /></button></div>}
+      <div className="profile-cover">{data?.bannerUrl && <img src={data.bannerUrl} alt="" />}</div>
+      <div className="profile-body">
+        <Avatar user={data ?? user} size={76} presence={presence} />
+        <h2>{displayName(data ?? user)}</h2>
+        <small>@{user.username}{presence && <> · <span className="presence-text" data-presence={presence}>{PRESENCE_LABEL[presence]}</span></>}</small>
+        {data?.customStatus && <p className="card-inset">{data.customStatus}</p>}
+        {data?.bio && <><h3 className="eyebrow">Sobre mí</h3><p className="whitespace-pre-wrap break-words">{data.bio}</p></>}
+        {mutual.length > 0 && <><h3 className="eyebrow">Comunidades en común</h3>{mutual.map((s) => <Link key={s.id} className="nav-item" to={`/channels/${s.id}`}><Icon name="groups" size={18} className="text-accent" /><span className="truncate">{s.name}</span></Link>)}</>}
+        <PanelActions dm={dm}><button className="btn-outline-danger" onClick={() => void block()}><Icon name="block" size={18} />Bloquear</button></PanelActions>
+      </div>
+    </aside>
+  );
+}
+
+function GroupPanel({ dm, onClose }: { dm: DmChannelDto; onClose?: () => void }) {
+  const presence = useLive((s) => s.presence);
+  return (
+    <aside className="profile-panel" data-drawer={!!onClose || undefined} aria-label="Personas del grupo">
+      <div className="panel-bar"><h2>Personas</h2>{onClose && <button className="icon-button" aria-label="Cerrar" onClick={onClose}><Icon name="close" /></button>}</div>
+      <div className="profile-body">
+        <ul className="grid gap-1">{dm.recipients.map((u) => <li key={u.id} className="person-row"><Avatar user={u} size={32} presence={presence[u.id]} /><span className="min-w-0 truncate">{displayName(u)}</span></li>)}</ul>
+        <PanelActions dm={dm} />
+      </div>
     </aside>
   );
 }

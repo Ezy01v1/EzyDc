@@ -1,4 +1,4 @@
-import type { RoleDto, UserPublic } from '@ezydc/shared';
+import type { RoleDto, ThreadDto, UserPublic } from '@ezydc/shared';
 import { createContext, useContext } from 'react';
 
 /** Contexto del chat: menciones (quién y cómo pintar roles) y permisos del canal. */
@@ -14,6 +14,8 @@ export interface ChatContext {
   canReact: boolean;
   canCreateThreads?: boolean;
   openThread?: (messageId?: string) => void;
+  /** Hilos del canal por mensaje de origen. */
+  threads?: ReadonlyMap<string, ThreadDto>;
 }
 
 export const ChatCtx = createContext<ChatContext>({

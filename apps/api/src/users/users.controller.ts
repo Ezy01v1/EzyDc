@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put } from '@nestjs/common';
-import { IdParam, UpdateProfileInput, ProfileImageKind, ProfileImageUploadInput, SetProfileImageInput, type UserSelf } from '@ezydc/shared';
+import { IdParam, UpdateProfileInput, ProfileImageKind, ProfileImageUploadInput, SetProfileImageInput, type ServerSummary, type UserSelf } from '@ezydc/shared';
 import { CurrentUser } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { UsersService } from './users.service';
@@ -24,6 +24,11 @@ export class UsersController {
   @Get(':id')
   get(@Param('id', new ZodPipe(IdParam)) id: string) {
     return this.users.getPublic(id);
+  }
+
+  @Get(':id/mutual-servers')
+  mutualServers(@CurrentUser() me: string, @Param('id', new ZodPipe(IdParam)) id: string): Promise<ServerSummary[]> {
+    return this.users.mutualServers(me, id);
   }
 
   @Post('me/images/:kind/uploads')

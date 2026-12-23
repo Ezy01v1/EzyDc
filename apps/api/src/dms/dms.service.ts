@@ -1,7 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CreateDmInput, DmChannelDto, UserPublic } from '@ezydc/shared';
+import type { CreateDmInput, DmChannelDto, PresenceStatus, UserPublic } from '@ezydc/shared';
 import type { Prisma } from '@prisma/client';
-import { toChannelDto, userPublicSelect } from '../common/mappers';
+import { toChannelDto, toUserPublic, userPublicSelect } from '../common/mappers';
+import { PresenceService } from '../core/presence.service';
 import { PrismaService } from '../core/prisma.service';
 import { RealtimeService, room } from '../core/realtime.service';
 
@@ -16,7 +17,7 @@ function toDmDto(c: DmRow, me: string): DmChannelDto {
   return {
     ...toChannelDto(c),
     ownerId: c.ownerId,
-    recipients: c.participants.filter((p) => p.userId !== me).map((p) => p.user),
+    recipients: c.participants.filter((p) => p.userId !== me).map((p) => toUserPublic(p.user)),
   };
 }
 
@@ -29,16 +30,23 @@ export class DmsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    private readonly presence: PresenceService,
   ) {}
 
   async list(me: string): Promise<DmChannelDto[]> {
     const rows = await this.prisma.channel.findMany({
       where: { type: { in: ['DM', 'GROUP_DM'] }, participants: { some: { userId: me, closed: false } } },
-      include: dmInclude,
+      include: { participants: { select: { userId: true, closed: true, user: { select: { ...userPublicSelect, status: true } } } } },
       orderBy: [{ lastMessageId: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
       take: 100,
     });
-    return rows.map((r) => toDmDto(r, me));
+    const others = [...new Map(rows.flatMap((r) => r.participants).filter((p) => p.userId !== me).map((p) => [p.userId, p.user.status])).entries()];
+    const conns = await this.presence.counts(others.map(([id]) => id));
+    const presence = new Map(others.map(([id, status], i): [string, PresenceStatus] => [id, (conns[i] ?? 0) > 0 && status !== 'INVISIBLE' ? status : 'OFFLINE']));
+    return rows.map((r) => {
+      const dto = toDmDto(r, me);
+      return { ...dto, presence: Object.fromEntries(dto.recipients.map((u) => [u.id, presence.get(u.id) ?? 'OFFLINE'])) };
+    });
   }
 
   async create(me: string, input: CreateDmInput): Promise<DmChannelDto> {

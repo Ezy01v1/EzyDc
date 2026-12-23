@@ -1,6 +1,9 @@
 import type { ReactionDto, UserPublic, Page } from '@ezydc/shared';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { Avatar } from '../../../components/Avatar';
+import { Icon } from '../../../components/Icon';
 import { Modal } from '../../../components/Modal';
+import { ListSkeleton } from '../../../components/States';
 import { displayName } from '../../../lib/format';
 import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -75,11 +78,10 @@ function ReactionUsers({ channelId, messageId, reaction, onClose }: { channelId:
     queryFn: ({ pageParam }) => api<Page<UserPublic>>(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(reaction.emoji)}?limit=50${pageParam ? `&after=${pageParam}` : ''}`),
     getNextPageParam: (p) => p.next ?? undefined,
   });
-  return <Modal title={`Reacciones: ${reaction.name ?? reaction.emoji}`} onClose={onClose}>
-    {isPending && <p>Cargando…</p>}{error && <p role="alert">{error.message}</p>}
-    <ul className="max-h-72 overflow-y-auto">{data?.pages.flatMap((p) => p.items).map((u) => <li key={u.id} className="py-1">{displayName(u)}</li>)}</ul>
-    {hasNextPage && <button className="btn-ghost" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>Cargar más</button>}
-    <button className="btn-ghost mt-3" onClick={onClose}>Cerrar</button>
+  return <Modal title={`Quién ha reaccionado con ${reaction.name ? `:${reaction.name}:` : reaction.emoji}`} onClose={onClose}>
+    {isPending && <ListSkeleton rows={3} />}{error && <p role="alert" className="field-error">{error.message}</p>}
+    <ul className="scroll-list">{data?.pages.flatMap((p) => p.items).map((u) => <li key={u.id} className="person-row"><Avatar user={u} size={32} />{displayName(u)}</li>)}</ul>
+    {hasNextPage && <button className="btn-secondary" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>Cargar más</button>}
   </Modal>;
 }
 
@@ -123,11 +125,11 @@ export function AddReactionButton({
         onClick={(e) => (pos ? setPos(null) : open(e))}
         className={
           small
-            ? 'flex h-6 items-center rounded-md bg-surface-1 px-1.5 text-sm text-fg-muted hover:text-fg'
-            : 'grid h-7 w-7 place-items-center rounded text-sm text-fg-muted hover:bg-surface-3'
+            ? 'reaction-add'
+            : 'tool-button'
         }
       >
-        {small ? '＋' : '😀'}
+        <Icon name="add_reaction" size={small ? 16 : 18} />
       </button>
       {pos &&
         createPortal(

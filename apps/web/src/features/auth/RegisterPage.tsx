@@ -3,8 +3,11 @@ import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../lib/api';
 import { useAuth } from '../../stores/auth';
-import { AuthCard, Field } from './AuthCard';
+import { Icon } from '../../components/Icon';
+import { AuthCard, Field, FormError, PasswordField } from './AuthCard';
 import { safeNext } from './LoginPage';
+
+const FIELD: Record<string, string> = { email: 'Correo', username: 'Nombre de usuario', password: 'Contraseña' };
 
 export default function RegisterPage() {
   const setUser = useAuth((s) => s.setUser);
@@ -12,6 +15,7 @@ export default function RegisterPage() {
   const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState('');
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -23,7 +27,7 @@ export default function RegisterPage() {
     });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      return setError(issue ? `${String(issue.path[0])}: ${issue.message}` : 'Datos inválidos');
+      return setError(issue ? `${FIELD[String(issue.path[0])] ?? 'Datos'}: ${issue.message}` : 'Revisa los datos');
     }
     setBusy(true);
     setError(null);
@@ -32,34 +36,27 @@ export default function RegisterPage() {
       setUser(user);
       navigate(safeNext(params.get('next')), { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al registrarse');
+      setError(err instanceof Error ? err.message : 'No se pudo crear la cuenta. Inténtalo de nuevo.');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <AuthCard title="Crea tu cuenta" subtitle="Tarda menos de un minuto">
-      <form onSubmit={onSubmit} noValidate>
-        <Field label="Email">
-          <input name="email" type="email" autoComplete="email" required className="input" />
-        </Field>
+    <AuthCard title="Crear cuenta">
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
         <Field label="Nombre de usuario">
-          <input name="username" autoComplete="username" required minLength={2} maxLength={32} className="input" />
+          <input name="username" autoComplete="username" autoCapitalize="none" required autoFocus minLength={2} maxLength={32} className="input" placeholder="tu_usuario" />
         </Field>
-        <Field label="Contraseña">
-          <input name="password" type="password" autoComplete="new-password" required minLength={8} className="input" />
+        <Field label="Correo electrónico">
+          <input name="email" type="email" autoComplete="email" required className="input" placeholder="nombre@correo.com" />
         </Field>
-        {error && <p className="mb-3 text-sm text-danger" role="alert">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy}>
-          {busy ? 'Creando…' : 'Continuar'}
+        <PasswordField autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} hint={<small className="requirement" data-ok={password.length >= 8 || undefined}><Icon name={password.length >= 8 ? 'check_circle' : 'info'} size={16} />Mínimo 8 caracteres</small>} />
+        {error && <FormError>{error}</FormError>}
+        <button className="btn-primary btn-lg" disabled={busy}>
+          {busy ? 'Creando…' : 'Crear cuenta'}
         </button>
-        <p className="mt-4 text-sm text-fg-muted">
-          ¿Ya tienes cuenta?{' '}
-          <Link to={`/login${params.size ? `?${params}` : ''}`} className="text-accent hover:underline">
-            Inicia sesión
-          </Link>
-        </p>
+        <Link to={`/login${params.size ? `?${params}` : ''}`} className="text-button justify-self-center">Ya tengo cuenta</Link>
       </form>
     </AuthCard>
   );

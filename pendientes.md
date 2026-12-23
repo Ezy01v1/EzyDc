@@ -84,6 +84,8 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [x] Corrección de fichas negras acumuladas. Las fichas de pantalla se retiran al finalizar la pista y el reproductor se desconecta al desmontarse.
 - [x] Participantes visibles bajo cada canal de voz autorizado, con avatar e indicadores de silencio y pantalla compartida. La lista se actualiza cada diez segundos. Se comprobó con dos cuentas la presencia y el indicador de silencio.
 - [ ] Probar con dispositivos reales la activación y el silencio del micrófono desde la barra, la vista previa de cámara y pantalla, y el indicador de pantalla en la lista de canales. Compartir y detener varias veces para confirmar que no quedan fichas negras.
+- [x] Pantalla compartida a 1080p y 30 fps (hasta 5 Mbps); antes salía a 15 fps. Tipos, build y pruebas correctos (23/12/2026).
+- [ ] Comprobar en una llamada real la nitidez y fluidez a 1080p30, y vigilar el consumo: hasta 2,25 GB por hora y espectador; el plan gratuito de LiveKit incluye 50 GB al mes. Comprobar también las otras cuatro calidades, cambiarla mientras se comparte, pulsar para hablar y el cambio de micrófono durante la llamada.
 - [ ] Revisar la reconexión y confirmar que salir o dejar de compartir detiene la transmisión.
 
 ## Fase 5 — Moderación, bots y búsqueda
@@ -94,7 +96,17 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 
 ## Fase 6 — Personalización
 - [x] Propuestas de portada de comunidad e inicio de conversaciones en Stitch, con vistas de escritorio y móvil.
-- [ ] Elegir y aplicar la siguiente dirección visual. Revisar en Stitch el flujo entre bandeja, portada de comunidad y chat con un hilo abierto y la barra de llamada. [Proyecto de diseño](https://stitch.withgoogle.com/projects/3551928193939557086).
+- [x] Chat con hilo abierto y barra de llamada diseñado en Stitch, en escritorio y móvil (23/12/2026). Las seis pantallas usan Manrope en logotipo y títulos, e Inter en el resto, en lugar de la serifa anterior.
+- [x] Las 14 pantallas de la app diseñadas en Stitch, numeradas y en escritorio y móvil (23/12/2026), con láminas `00 Componentes`, `00 Iconos`, `15 Ventanas` y `16 Estados`. Juego de iconos único: Material Symbols Outlined; Salas usa `headphones`.
+- [ ] Elegir el retoque del logo B (B1 Pulso, B2 Globo con pulso, B3 E con pulso): lámina `18 Logo B · Retoques` en Stitch y SVG en `artifacts/logos/`. Después, sustituir `favicon.svg` y los iconos de la PWA, que siguen en índigo. La app usa B1 de forma provisional en la cabecera y el acceso.
+- [x] Sección Voz y vídeo programada (23/12/2026): micrófono, altavoces, volúmenes, voz abierta con sensibilidad o pulsar para hablar, supresión de ruido, eco y volumen automático, cámara, calidad de pantalla (720p a 30 o 60 fps; 1080p a 15, 30 o 60 fps; sin 1440p por decisión del usuario), prioridad texto/movimiento, sonido incluido y cómo entrar en una sala. El selector de calidad está también en la llamada. El medidor se comprobó con un tono sintético; falta con micrófono real.
+- [x] Diseños que faltaban, creados en Stitch antes de programarlos (23/12/2026): `19 Chat de canal · Móvil`, `20 Antesala de voz`, `21 Ajustes · Voz y vídeo · Móvil` y `22` en tema claro.
+- [x] Animaciones de 150–250 ms en páginas, paneles, menús, ventanas y avisos; desactivadas con «reducir movimiento». Falta verlas en movimiento en un navegador normal.
+- [x] Diseño de Stitch programado entero en la app (23/12/2026): Inicio de conversaciones, Comunidades, portada, Salas, Buscar, chat con hilo, mensajes directos, Amigos, antesala y sala de voz, barra de llamada, acceso, invitación, ajustes de usuario, comunidad y canal, ventanas y estados. Manrope e Inter servidas desde la propia app. Revisado a 1280, 820 y 390 px, en oscuro y claro, con una base de datos local desechable. [Proyecto de diseño](https://stitch.google.com/projects/3551928193939557086)
+- [x] API de resumen: `GET /users/me/inbox`, `GET /servers/:id/overview`, `GET /voice/rooms` y `GET /users/:id/mutual-servers`. Los e2e comprueban que no filtran canales, hilos ni salas privados. Sin migraciones.
+- [ ] La comunidad no tiene descripción ni cabecera propias en la base de datos: la portada usa las iniciales y el tema del primer canal. Decidir si se añaden.
+- [ ] Buscar encuentra personas, canales, comunidades y conversaciones, no texto dentro de los mensajes (Fase 5).
+- [ ] El modo lento se quitó de los ajustes de canal porque la API aún no lo aplica; volver a mostrarlo con la Fase 5.
 - [x] Rediseño integrado en React: navegación global, paneles de comunidad y perfil, conversaciones filtrables, buscador de navegación, iconos coherentes y composición adaptable a móvil. Acentos turquesa/violeta/coral persistidos por dispositivo.
 - [x] Selector de tema claro/oscuro, color personalizado con ajuste de contraste y tamaño de texto (90–120 %). Persistencia local compatible con el acento anterior y restablecimiento. Build y revisión aislada del componente en navegador completados el 24/11/2026; la rama de pruebas anterior ya caducó.
 - [x] Avatar y banner: subida firmada por usuario y tipo, PNG/JPG/WebP, límite preparado de 2 MB, vista previa con recorte centrado, aplicar/cancelar y quitar. Banner visible en el perfil de DMs. “Sobre mí” ya editable. Sin cambios de esquema.
@@ -108,6 +120,7 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [ ] Ejecutar `pnpm test:redis` con una instancia aislada de Redis: tres pruebas de concurrencia entre instancias, consumo único y presencia. Para el trabajo local, usar una instancia nativa o remota de pruebas, sin Docker (preferencia del usuario).
 - [ ] Activar la limpieza de R2 y verificar Redis en el entorno de producción.
 - [x] Rediseño validado el 23/11/2026: typecheck, build completo, 15 pruebas unitarias y 77 comprobaciones HTTP con escenarios WebSocket. En navegador: envío, hilos, buscador, perfil, acento persistente y navegación móvil sin desbordamiento a 390 px; sin errores de consola. Evidencias en `artifacts/verification/redesign-live-*.jpg`.
+- [x] Rediseño completo validado el 23/12/2026: typecheck, build, 19 pruebas unitarias y 90 comprobaciones HTTP con WebSocket contra PostgreSQL local.
 - La rama temporal `codex-redesign-review` caduca automáticamente el 24/11/2026 a las 17:00 (Tegucigalpa). Las cuentas de revisión existen solo en esa rama. Los e2e limpian sus propios datos al terminar.
 
 ## Despliegue

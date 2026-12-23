@@ -20,7 +20,9 @@ export class ThreadsService implements OnModuleInit, OnModuleDestroy {
     await this.perms.assertChannel(parentId, userId, Permission.READ_MESSAGE_HISTORY);
     if (!meta.serverId || !['TEXT', 'ANNOUNCEMENT'].includes(meta.type)) throw new BadRequestException('Este canal no admite hilos');
     const rows = await this.prisma.channel.findMany({ where: { parentId, type: 'THREAD' }, orderBy: [{ archived: 'asc' }, { createdAt: 'desc' }], take: 200 });
-    return rows.map((c) => this.dto(c, perms));
+    const counts = rows.length ? await this.prisma.message.groupBy({ by: ['channelId'], where: { channelId: { in: rows.map((c) => c.id) } }, _count: { _all: true } }) : [];
+    const replies = new Map(counts.map((c) => [c.channelId, c._count._all]));
+    return rows.map((c) => ({ ...this.dto(c, perms), replies: replies.get(c.id) ?? 0 }));
   }
   async get(id: string, userId: string) {
     const { perms, meta } = await this.perms.channelPermissions(id, userId);

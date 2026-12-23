@@ -2,9 +2,11 @@ import { Module } from '@nestjs/common';
 import { ChannelsController } from './channels.controller';
 import { ChannelsService } from './channels.service';
 import { VoiceController } from './voice.controller';
+import { VoiceService } from './voice.service';
 
 @Module({
   controllers: [ChannelsController, VoiceController],
-  providers: [ChannelsService],
+  providers: [ChannelsService, VoiceService],
+  exports: [VoiceService],
 })
 export class ChannelsModule {}

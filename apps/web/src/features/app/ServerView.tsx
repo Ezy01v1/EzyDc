@@ -1,124 +1,95 @@
-import { hasPermission, type MemberDto, type Page, Permission, type ServerDetail } from '@ezydc/shared';
-import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useMemo, useState, useCallback } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { api, ApiError } from '../../lib/api';
-import { qk } from '../../lib/queryClient';
-import { useLive } from '../../stores/live';
-import { ChannelSidebar } from './ChannelSidebar';
-import type { ChatContext } from './chat/chatContext';
-import { ContextBanner } from './ContextBanner';
-import type { VoiceDestination } from './AppLayout';
+import { hasPermission, Permission } from '@ezydc/shared';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
+import { Menu, MenuItem } from '../../components/Menu';
+import { EmptyState, ErrorState, ListSkeleton } from '../../components/States';
+import { ApiError } from '../../lib/api';
+import { rememberServer } from '../../lib/lastServer';
+import { isMuted, toggleMute, useReadIndex } from '../../lib/unread';
+import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useServerChat } from '../../lib/useServerChat';
+import { ChannelSidebar } from './community/ChannelSidebar';
+import { CommunityHome } from './community/CommunityHome';
+import { VoiceLobby } from './call/VoiceLobby';
 
 // El chat (react-virtuoso + markdown) y la lista de miembros son chunks aparte.
 const ChatView = lazy(() => import('./chat/ChatView'));
 const MemberList = lazy(() => import('./MemberList'));
+const ChannelSettings = lazy(() => import('./settings/ChannelSettings'));
 const ThreadPanel = lazy(() => import('./chat/ThreadPanel'));
 
-
-export function ServerView({ serverId, channelId, activeVoiceId, onJoinVoice }: { serverId: string; channelId?: string; activeVoiceId?: string; onJoinVoice: (destination: VoiceDestination) => void }) {
-  const navigate = useNavigate();
+export function ServerView({ serverId, channelId }: { serverId: string; channelId?: string }) {
   const [search, setSearch] = useSearchParams();
   const linkedThread = search.get('thread') ?? undefined;
-  const mobileSidebar = useLive((s) => s.mobileSidebar);
-  const [threadPanel, setThreadPanel] = useState<{ parentId: string; messageId?: string } | null>(null);
-  const openThread = useCallback((messageId?: string) => { if (channelId) setThreadPanel({ parentId: channelId, messageId }); }, [channelId]);
-  const server = useQuery({
-    queryKey: qk.server(serverId),
-    queryFn: () => api<ServerDetail>(`/servers/${serverId}`),
-  });
-  // Misma consulta que la lista de miembros (caché compartida): alimenta el autocompletado de @menciones.
-  const members = useQuery({
-    queryKey: qk.members(serverId),
-    queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`),
-    staleTime: 60_000,
-  });
+  const [threads, setThreads] = useState<{ parentId: string; messageId?: string } | null>(null);
+  const [members, setMembers] = useState(true);
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const [drawer, setDrawer] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const idx = useReadIndex();
+  const openThread = useCallback((messageId?: string) => { if (channelId) setThreads({ parentId: channelId, messageId }); }, [channelId]);
+  const { server, perms, context } = useServerChat(serverId, channelId, openThread);
 
-  const channel = server.data?.channels.find((c) => c.id === channelId);
-  const channelPerms = channel ? BigInt(server.data?.channelPermissions[channel.id] ?? '0') : 0n;
+  useEffect(() => { if (server.data) rememberServer(server.data.id); }, [server.data]);
+  useEffect(() => setDrawer(false), [channelId]);
 
-  // Estable entre renders: si cambiara en cada render, todos los mensajes (memo) se repintarían.
-  const chatContext = useMemo<ChatContext>(
-    () => ({
-      serverId,
-      roles: server.data?.roles ?? [],
-      myRoleIds: server.data?.myRoleIds ?? [],
-      people: members.data?.items.map((m) => m.user) ?? [],
-      canMentionEveryone: hasPermission(channelPerms, Permission.MENTION_EVERYONE),
-      canAttach: hasPermission(channelPerms, Permission.ATTACH_FILES),
-      canReact: hasPermission(channelPerms, Permission.ADD_REACTIONS),
-      canCreateThreads: hasPermission(channelPerms, Permission.CREATE_THREADS),
-      openThread,
-    }),
-    [serverId, server.data?.roles, server.data?.myRoleIds, members.data, channelPerms, openThread],
-  );
-  const firstText = server.data?.channels
-    .filter((c) => c.type === 'TEXT' || c.type === 'ANNOUNCEMENT')
-    .sort((a, b) => a.position - b.position)[0];
+  if (server.error instanceof ApiError && server.error.status === 404) return <Navigate to="/comunidades" replace />;
+  if (server.error && !server.data) return <main className="page"><ErrorState title="No se pudo abrir la comunidad" error={server.error} onRetry={() => void server.refetch()} /></main>;
+  if (!server.data) return <main className="page"><ListSkeleton label="Cargando comunidad" /></main>;
+  if (!channelId) return <CommunityHome server={server.data} />;
 
-  // Sin canal (o canal borrado/ya no visible) → primer canal de texto.
-  useEffect(() => {
-    if (server.data && (!channelId || !channel) && firstText) {
-      navigate(`/channels/${serverId}/${firstText.id}`, { replace: true });
-    }
-  }, [server.data, channelId, channel, firstText, serverId, navigate]);
+  const channel = server.data.channels.find((c) => c.id === channelId);
+  if (!channel || channel.type === 'CATEGORY') {
+    return (
+      <main className="page">
+        <EmptyState icon="lock" title="No puedes ver este canal" action={<Link className="btn-primary" to={`/channels/${serverId}`}>Ir a {server.data.name}</Link>}>Puede que se haya eliminado o que necesites permiso.</EmptyState>
+      </main>
+    );
+  }
+  if (channel.type === 'VOICE') return <VoiceLobby server={server.data} channel={channel} />;
 
-  if (server.error instanceof ApiError && server.error.status === 404) return <Navigate to="/channels" replace />;
-  if (!server.data) return <div className="flex-1 bg-surface-1" />;
-
-  const perms = channel ? BigInt(server.data.channelPermissions[channel.id] ?? '0') : 0n;
-  const isText = channel && (channel.type === 'TEXT' || channel.type === 'ANNOUNCEMENT');
-
+  const threadOpen = !!linkedThread || threads?.parentId === channelId;
+  const closeThreads = () => { setThreads(null); setSearch({}, { replace: true }); };
+  const muted = isMuted(idx, channel.id);
+  const canManage = hasPermission(perms, Permission.MANAGE_CHANNELS) || hasPermission(perms, Permission.MANAGE_ROLES);
+  const showMembers = wide ? members : drawer;
   return (
-    <div className={`workspace-view ${mobileSidebar ? 'sidebar-open' : ''}`}>
-      <ChannelSidebar server={server.data} activeChannelId={channelId} className={mobileSidebar ? 'flex' : 'hidden md:flex'} />
-      <ContextBanner title={server.data.name} eyebrow="TU COMUNIDAD" subtitle={channel?.name ? `# ${channel.name}` : 'Un espacio para conectar'} about={channel?.topic || 'Comparte ideas, encuentra a tu gente y sigue la conversación.'} detail={channel?.archived ? 'Hilo archivado' : undefined} />
-      <div className="conversation-stage">
-      <Suspense fallback={<div className="flex-1" />}>
-        {channel && isText ? (
-          <ChatView
-            key={channel.id}
-            channel={channel}
-            title={channel.name ?? ''}
-            icon={channel.type === 'ANNOUNCEMENT' ? '📢' : '#'}
-            canSend={hasPermission(perms, Permission.SEND_MESSAGES)}
-            canManageMessages={hasPermission(perms, Permission.MANAGE_MESSAGES)}
-            context={chatContext}
-            headerActions={<button className="btn-ghost chat-header-action" aria-label="Hilos" onClick={() => openThread()}><Icon name="thread" size={17} /><span>Hilos</span></button>}
+    <div className="chat-layout" data-thread={threadOpen || undefined}>
+      <ChannelSidebar server={server.data} activeChannelId={channelId} />
+      <Suspense fallback={<div className="chat-panel"><ListSkeleton label="Cargando mensajes" /></div>}>
+        <ChatView
+          key={channel.id}
+          channel={channel}
+          title={channel.name ?? ''}
+          backTo={`/channels/${serverId}`}
+          canSend={hasPermission(perms, Permission.SEND_MESSAGES)}
+          canManageMessages={hasPermission(perms, Permission.MANAGE_MESSAGES)}
+          context={context}
+          headerActions={
+            <>
+              <button className="btn-secondary btn-sm" aria-pressed={threadOpen} onClick={() => (threadOpen ? closeThreads() : openThread())}><Icon name="forum" size={18} /><span className="hide-sm">Hilos</span></button>
+              <button className="icon-button" aria-label="Miembros" title="Miembros" aria-pressed={showMembers && !threadOpen} onClick={() => { if (threadOpen) closeThreads(); if (wide) setMembers(threadOpen || !members); else setDrawer(!drawer); }}><Icon name="group" /></button>
+              <Menu label={`Opciones de #${channel.name}`}>
+                <MenuItem icon={muted ? 'notifications' : 'notifications_off'} onClick={() => void toggleMute(channel.id, !muted)}>{muted ? 'Dejar de silenciar' : 'Silenciar canal'}</MenuItem>
+                {canManage && <MenuItem icon="settings" onClick={() => setEditing(true)}>Ajustes del canal</MenuItem>}
+              </Menu>
+            </>
+          }
+        />
+        {threadOpen ? (
+          <ThreadPanel
+            key={`${channelId}:${linkedThread ?? threads?.messageId ?? ''}`}
+            parentId={channelId}
+            parentName={channel.name ?? ''}
+            messageId={threads?.parentId === channelId ? threads.messageId : undefined}
+            initialThreadId={linkedThread}
+            context={context}
+            onClose={closeThreads}
           />
-        ) : channel?.type === 'VOICE' ? (
-          <section className="chat-panel items-center justify-center gap-4 p-4">
-            <h2 className="text-xl font-semibold">{channel.name ?? 'Voz'}</h2>
-            {activeVoiceId === channel.id ? <p>Controles de llamada abajo.</p> : (
-              <button className="btn-primary" disabled={!hasPermission(perms, Permission.CONNECT)} onClick={() => onJoinVoice({
-                id: channel.id,
-                name: channel.name ?? 'Voz',
-                href: '/channels/' + serverId + '/' + channel.id,
-                names: new Map(chatContext.people.map((person) => [person.id, person])),
-              })}>{activeVoiceId ? 'Cambiar a este canal de voz' : 'Entrar al canal de voz'}</button>
-            )}
-            {import.meta.env.DEV && !activeVoiceId && (
-              <button className="btn-ghost" onClick={() => onJoinVoice({
-                id: channel.id,
-                name: channel.name ?? 'Voz',
-                href: '/channels/' + serverId + '/' + channel.id,
-                names: new Map([
-                  ['demo-lucia', { id: 'demo-lucia', username: 'lucia', displayName: 'Lucía Torres', avatarUrl: null }],
-                  ['demo-mateo', { id: 'demo-mateo', username: 'mateo', displayName: 'Mateo', avatarUrl: null }],
-                ]),
-                preview: true,
-              })}>Ver controles sin llamar</button>
-            )}
-          </section>
-        ) : (
-          <div className="grid flex-1 place-items-center p-6 text-center text-fg-muted">
-            Selecciona un canal para empezar.
-          </div>
-        )}
-        {channelId && (linkedThread || (threadPanel && threadPanel.parentId === channelId)) ? <ThreadPanel key={`${channelId}:${linkedThread ?? threadPanel?.messageId ?? ''}`} parentId={channelId} messageId={threadPanel?.parentId === channelId ? threadPanel.messageId : undefined} initialThreadId={linkedThread} context={chatContext} onClose={() => { setThreadPanel(null); setSearch({}, { replace: true }); }} /> : <MemberList serverId={serverId} />}
+        ) : showMembers && <MemberList serverId={serverId} onClose={wide ? undefined : () => setDrawer(false)} />}
+        {editing && <ChannelSettings server={server.data} channel={channel} onClose={() => setEditing(false)} />}
       </Suspense>
-      </div>
     </div>
   );
 }

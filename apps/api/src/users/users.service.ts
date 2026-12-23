@@ -1,6 +1,7 @@
 import { PresenceService } from '../core/presence.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { ProfileImageKind, ProfileImageUploadInput, UpdateProfileInput, UserPublic, UserSelf } from '@ezydc/shared';
+import type { ServerSummary } from '@ezydc/shared';
 import { StorageService } from '../storage/storage.service';
 import { UploadsService } from '../storage/uploads.service';
 import { toUserSelf, userPublicSelect } from '../common/mappers';
@@ -26,6 +27,16 @@ export class UsersService {
     });
     if (!u) throw new NotFoundException('Usuario no encontrado');
     return u;
+  }
+
+  /** Solo comunidades de las que YO también formo parte. */
+  mutualServers(me: string, userId: string): Promise<ServerSummary[]> {
+    return this.prisma.server.findMany({
+      where: { AND: [{ members: { some: { userId: me } } }, { members: { some: { userId } } }] },
+      select: { id: true, name: true, iconUrl: true, ownerId: true },
+      orderBy: { name: 'asc' },
+      take: 50,
+    });
   }
 
   requestImageUpload(userId: string, kind: ProfileImageKind, input: ProfileImageUploadInput) {

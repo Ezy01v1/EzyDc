@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '../../../components/Icon';
+import { FieldError } from '../modals/AddServerModal';
+import { SettingsHeader, Toggle } from './SettingsShell';
 import { disablePush, enablePush, getPushState, type PushState } from '../../../lib/push';
 
 const TEXT: Record<PushState, string> = {
@@ -31,25 +34,21 @@ export function NotificationsTab() {
   }
 
   return (
-    <div>
-      <h1 className="mb-4 text-xl font-bold">Notificaciones</h1>
-      <section className="rounded-lg bg-surface-1 p-4">
-        <div className="flex items-center justify-between gap-4">
+    <>
+      <SettingsHeader title="Notificaciones">Cómo y cuándo te avisamos fuera de la app.</SettingsHeader>
+      <section className="card settings-card">
+        <div className="switch-row">
           <div>
-            <h2 className="font-semibold">Notificaciones push</h2>
-            <p className="mt-1 text-sm text-fg-muted">{state ? TEXT[state] : 'Comprobando…'}</p>
+            <h2>Notificaciones push</h2>
+            <p className="hint">{state ? TEXT[state] : 'Comprobando…'}</p>
           </div>
           {(state === 'on' || state === 'off') && (
-            <button className={state === 'on' ? 'btn-ghost shrink-0' : 'btn-primary shrink-0'} disabled={busy} onClick={() => void toggle()}>
-              {busy ? '…' : state === 'on' ? 'Desactivar' : 'Activar'}
-            </button>
+            <Toggle label="Notificaciones push" checked={state === 'on'} disabled={busy} onChange={() => void toggle()} />
           )}
         </div>
-        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+        {error && <FieldError>{error}</FieldError>}
       </section>
-      <p className="mt-4 text-sm text-fg-subtle">
-        Los canales y servidores silenciados no envían avisos. Si tienes ezyDC abierto en alguna pestaña, el aviso llega solo dentro de la app.
-      </p>
-    </div>
+      <p className="notice"><Icon name="info" />Los canales y comunidades que silencies no avisan. Si tienes ezyDC abierto en alguna pestaña, el aviso llega solo dentro de la app.</p>
+    </>
   );
 }

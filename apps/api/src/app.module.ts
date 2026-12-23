@@ -23,6 +23,7 @@ import { PushModule } from './push/push.module';
 import { EmojisModule } from './emojis/emojis.module';
 import { UsersModule } from './users/users.module';
 import { ThreadsModule } from './threads/threads.module';
+import { OverviewModule } from './overview/overview.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { ThreadsModule } from './threads/threads.module';
     AuthModule,
     UsersModule,
     ThreadsModule,
+    OverviewModule,
     StorageModule,
     PushModule,
     ServersModule,

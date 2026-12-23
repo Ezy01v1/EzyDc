@@ -97,14 +97,14 @@ export default function EmojiPicker({
       ref={root}
       role="dialog"
       aria-label="Selector de emojis"
-      className="flex h-[22rem] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-surface-0 bg-surface-1 shadow-2xl"
+      className="flex h-[22rem] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-line bg-surface-2 shadow-2xl"
     >
       <div className="p-2">
         <input className="input py-1.5 text-sm" placeholder="Buscar emoji" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       </div>
       {!results && (
-        <nav className="flex gap-0.5 border-b border-surface-0 px-2 pb-1" aria-label="Categorías">
-          {customGroups.length > 0 && <CatButton label="Del servidor" onClick={() => sections.current.custom?.scrollIntoView()}>⭐</CatButton>}
+        <nav className="flex gap-0.5 border-b border-line px-2 pb-1" aria-label="Categorías">
+          {customGroups.length > 0 && <CatButton label="De tus comunidades" onClick={() => sections.current.custom?.scrollIntoView()}>⭐</CatButton>}
           {EMOJI_CATEGORIES.map((c) => (
             <CatButton key={c.id} label={c.label} onClick={() => sections.current[c.id]?.scrollIntoView()}>
               {c.icon}
@@ -124,7 +124,7 @@ export default function EmojiPicker({
             {recent.length > 0 && <Section title="Recientes"><Grid items={recent} onPick={pick} /></Section>}
             <div ref={(el) => void (sections.current.custom = el)}>
               {customGroups.map(([sid, list]) => (
-                <Section key={sid} title={serverNames.get(sid) ?? 'Servidor'}>
+                <Section key={sid} title={serverNames.get(sid) ?? 'Comunidad'}>
                   <Grid items={list.map(fromCustom)} onPick={pick} />
                 </Section>
               ))}
@@ -146,7 +146,7 @@ export default function EmojiPicker({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="sticky top-0 bg-surface-1 py-1.5 text-[0.65rem] font-bold tracking-wide text-fg-subtle uppercase">{title}</h3>
+      <h3 className="sticky top-0 bg-surface-2 py-1.5 text-xs font-semibold text-fg-subtle">{title}</h3>
       {children}
     </section>
   );

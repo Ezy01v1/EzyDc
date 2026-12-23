@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, memo, useMemo, useState } from 'react';
 import { Avatar } from '../../../components/Avatar';
+import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api';
+import { plural } from '../../../lib/format';
 import { decodeEmojis, encodeEmojis, useMyEmojis } from '../../../lib/emoji';
 import { displayName, formatTime, shortTime } from '../../../lib/format';
 import { renderMarkdown } from '../../../lib/markdown';
@@ -9,6 +11,7 @@ import { decodeMentions, encodeMentions, mentionsMe, roleCandidates, userCandida
 import { hex } from '../../../lib/roles';
 import { useAuth } from '../../../stores/auth';
 import { useLive } from '../../../stores/live';
+import { confirmAction, errorText, toast } from '../../../stores/ui';
 import { type ClientMessage, patchMessage, removeMessage } from '../messageCache';
 import { Attachments } from './Attachments';
 import { Embeds } from './Embeds';
@@ -46,6 +49,7 @@ export const MessageItem = memo(function MessageItem({
       }),
     [m.content, m.mentions, ctx.people, ctx.roles],
   );
+  const thread = ctx.threads?.get(m.id);
   const mine = m.author?.id === me;
   const highlighted = mentionsMe(m, me, ctx.myRoleIds);
   const startEdit = () => {
@@ -64,15 +68,18 @@ export const MessageItem = memo(function MessageItem({
     patchMessage(qc, m.channelId, m.id, { content }); // optimista
     try {
       await api(`/channels/${m.channelId}/messages/${m.id}`, { method: 'PATCH', body: { content } });
-    } catch {
+    } catch (e) {
       patchMessage(qc, m.channelId, m.id, { content: m.content });
+      toast(errorText(e, 'No se pudo editar el mensaje'), 'error');
     }
   }
 
   async function remove() {
-    if (!window.confirm('¿Eliminar este mensaje?')) return;
-    removeMessage(qc, m.channelId, m.id);
-    await api(`/channels/${m.channelId}/messages/${m.id}`, { method: 'DELETE' }).catch(() => {});
+    if (!(await confirmAction({ title: 'Eliminar mensaje', body: 'El mensaje desaparecerá para todas las personas. No se puede deshacer.', action: 'Eliminar' }))) return;
+    try {
+      await api(`/channels/${m.channelId}/messages/${m.id}`, { method: 'DELETE' });
+      removeMessage(qc, m.channelId, m.id);
+    } catch (e) { toast(errorText(e, 'No se pudo eliminar el mensaje'), 'error'); }
   }
 
   function onEditKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -84,9 +91,11 @@ export const MessageItem = memo(function MessageItem({
 
   return (
     <article
-      className={`group relative flex gap-4 px-4 ${
-        highlighted ? 'border-l-2 border-warn bg-warn/10 hover:bg-warn/15' : 'hover:bg-surface-0/30'
-      } ${grouped ? 'py-0.5' : 'mt-3 pt-1 pb-0.5'} ${m.pending ? 'opacity-60' : ''}`}
+      className="message group"
+      data-grouped={grouped || undefined}
+      data-highlighted={highlighted || undefined}
+      data-pending={m.pending || undefined}
+      data-new={(Date.now() - new Date(m.createdAt).getTime() < 4000) || undefined}
     >
       <div className="w-10 shrink-0">
         {grouped ? (
@@ -98,10 +107,9 @@ export const MessageItem = memo(function MessageItem({
 
       <div className="min-w-0 flex-1">
         {m.replyTo && (
-          <div className="mb-0.5 flex items-center gap-1 truncate text-xs text-fg-subtle">
-            <span aria-hidden>↱</span>
-            <span className="font-semibold text-fg-muted">@{displayName(m.replyTo.author)}</span>
-            <span className="truncate">{m.replyTo.content}</span>
+          <div className="quote">
+            <strong>{displayName(m.replyTo.author)}</strong>
+            <span>{m.replyTo.content || 'Archivo adjunto'}</span>
           </div>
         )}
         {!grouped && (
@@ -130,18 +138,21 @@ export const MessageItem = memo(function MessageItem({
           <div className="leading-relaxed break-words whitespace-pre-wrap text-fg/95">
             {m.content && body}
             {m.editedAt && <span className="ml-1 text-[0.65rem] text-fg-subtle">(editado)</span>}
-            {m.failed && <span className="ml-2 text-xs text-danger">No se pudo enviar</span>}
+            {m.failed && <span className="field-error"><Icon name="error" size={14} />No se pudo enviar</span>}
           </div>
         )}
         <Attachments items={m.attachments ?? []} />
         <Embeds items={m.embeds ?? []} messageId={m.id} />
+        {thread && (
+          <button type="button" className="thread-chip" onClick={() => ctx.openThread?.(m.id)}><Icon name="forum" size={16} /><span className="truncate">{thread.name}</span>{thread.replies !== undefined && <span className="shrink-0">· {plural(thread.replies, 'respuesta', 'respuestas')}</span>}</button>
+        )}
         {!m.pending && (
           <ReactionBar channelId={m.channelId} messageId={m.id} reactions={m.reactions ?? []} canReact={ctx.canReact} serverId={ctx.serverId} />
         )}
       </div>
 
       {!m.pending && !editing && (
-        <div className="absolute -top-3 right-4 hidden gap-0.5 rounded-md border border-surface-0 bg-surface-2 p-0.5 shadow group-hover:flex">
+        <div className="message-tools">
           {ctx.canReact && (
             <>
               {QUICK_REACTIONS.slice(0, 3).map((e) => (
@@ -152,16 +163,16 @@ export const MessageItem = memo(function MessageItem({
               <AddReactionButton channelId={m.channelId} messageId={m.id} serverId={ctx.serverId} />
             </>
           )}
-          <ToolButton label="Responder" onClick={() => useLive.getState().set({ replyTo: m })}>↩</ToolButton>
-          {ctx.canCreateThreads && ctx.openThread && <ToolButton label="Abrir hilo" onClick={() => ctx.openThread?.(m.id)}>🧵</ToolButton>}
+          <ToolButton label="Responder" onClick={() => useLive.getState().set({ replyTo: m })}><Icon name="reply" size={18} /></ToolButton>
+          {ctx.canCreateThreads && ctx.openThread && <ToolButton label={thread ? 'Ver hilo' : 'Abrir hilo'} onClick={() => ctx.openThread?.(m.id)}><Icon name="forum" size={18} /></ToolButton>}
           {mine && (
             <ToolButton label="Editar" onClick={startEdit}>
-              ✎
+              <Icon name="edit" size={18} />
             </ToolButton>
           )}
           {(mine || canManage) && (
             <ToolButton label="Eliminar" onClick={() => void remove()} danger>
-              🗑
+              <Icon name="delete" size={18} />
             </ToolButton>
           )}
         </div>
@@ -186,7 +197,7 @@ function ToolButton({
       title={label}
       aria-label={label}
       onClick={onClick}
-      className={`grid h-7 w-7 place-items-center rounded text-sm hover:bg-surface-3 ${danger ? 'text-danger' : 'text-fg-muted'}`}
+      className={`tool-button ${danger ? 'text-danger' : ''}`}
     >
       {children}
     </button>

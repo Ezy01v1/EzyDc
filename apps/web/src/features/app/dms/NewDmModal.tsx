@@ -3,10 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
+import { Icon } from '../../../components/Icon';
 import { Modal } from '../../../components/Modal';
+import { ListSkeleton } from '../../../components/States';
 import { api } from '../../../lib/api';
 import { displayName } from '../../../lib/format';
 import { qk } from '../../../lib/queryClient';
+import { normalize } from '../../../lib/search';
+import { errorText } from '../../../stores/ui';
+import { FieldError } from '../modals/AddServerModal';
 
 const MAX_RECIPIENTS = 9;
 
@@ -21,62 +26,36 @@ export function NewDmModal({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [filter, setFilter] = useState('');
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const { data: contacts = [], isPending } = useQuery({
-    queryKey: ['contacts'],
-    queryFn: () => api<UserPublic[]>('/users/me/contacts'),
-  });
-  const visible = contacts.filter((u) => `${u.username} ${u.displayName ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { data: contacts = [], isPending } = useQuery({ queryKey: ['contacts'], queryFn: () => api<UserPublic[]>('/users/me/contacts') });
+  const visible = contacts.filter((u) => normalize(`${u.username} ${u.displayName ?? ''}`).includes(normalize(filter)));
   const isGroup = selected.length > 1;
-
-  function toggle(id: string) {
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < MAX_RECIPIENTS ? [...s, id] : s));
-  }
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < MAX_RECIPIENTS ? [...s, id] : s));
 
   async function create() {
-    setError(null);
+    setBusy(true);
+    setError('');
     try {
       const dm = await openDm(selected, isGroup ? name.trim() || undefined : undefined);
       await qc.invalidateQueries({ queryKey: qk.dms });
       onClose();
       navigate(`/channels/@me/${dm.id}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error');
-    }
+    } catch (e) { setError(errorText(e)); setBusy(false); }
   }
-
   return (
-    <Modal title="Nuevo mensaje" onClose={onClose}>
-      <p className="mb-3 text-sm text-fg-muted">
-        Elige a una persona para un mensaje directo, o a varias (máx. {MAX_RECIPIENTS}) para un grupo privado. Aparecen tus amigos y las personas con las que compartes servidor.
-      </p>
-      <input className="input mb-3" placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
-      <ul className="mb-3 max-h-64 overflow-y-auto rounded-md bg-surface-0 p-1">
-        {isPending && <li className="p-2 text-sm text-fg-subtle">Cargando…</li>}
-        {!isPending && visible.length === 0 && <li className="p-2 text-sm text-fg-subtle">Nadie por aquí todavía. Únete a un servidor.</li>}
+    <Modal title="Nuevo mensaje" onClose={onClose} footer={<><button className="btn-secondary" onClick={onClose}>Cancelar</button><button className="btn-primary" disabled={busy || !selected.length} onClick={() => void create()}>{isGroup ? 'Crear grupo' : 'Abrir chat'}</button></>}>
+      <label className="search-field"><Icon name="search" size={18} /><input autoFocus aria-label="Buscar persona" placeholder="Buscar persona por nombre o usuario…" value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
+      {selected.length > 0 && <div className="chips mt-3">{selected.map((id) => { const u = contacts.find((c) => c.id === id); return u && <button key={id} aria-pressed onClick={() => toggle(id)} aria-label={`Quitar a ${displayName(u)}`}>{displayName(u)}<Icon name="close" size={14} /></button>; })}</div>}
+      <ul className="scroll-list mt-3">
+        {isPending && <li><ListSkeleton rows={3} /></li>}
+        {!isPending && !visible.length && <li className="hint p-3">{contacts.length ? 'Nadie coincide con esa búsqueda.' : 'Aquí aparecerán tus amigos y las personas de tus comunidades.'}</li>}
         {visible.map((u) => (
-          <li key={u.id}>
-            <label className="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 hover:bg-surface-3/60">
-              <input type="checkbox" checked={selected.includes(u.id)} onChange={() => toggle(u.id)} className="accent-[var(--accent)]" />
-              <Avatar user={u} size={28} />
-              <span className="truncate text-sm">{displayName(u)}</span>
-              <span className="truncate text-xs text-fg-subtle">{u.username}</span>
-            </label>
-          </li>
+          <li key={u.id}><label className="person-row person-pick"><input type="checkbox" checked={selected.includes(u.id)} disabled={!selected.includes(u.id) && selected.length >= MAX_RECIPIENTS} onChange={() => toggle(u.id)} /><Avatar user={u} size={32} /><span className="min-w-0 flex-1 truncate">{displayName(u)}</span><small>@{u.username}</small></label></li>
         ))}
       </ul>
-      {isGroup && (
-        <input className="input mb-3" placeholder="Nombre del grupo (opcional)" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-      )}
-      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button className="btn-ghost" onClick={onClose}>
-          Cancelar
-        </button>
-        <button className="btn-primary" disabled={selected.length === 0} onClick={() => void create()}>
-          {isGroup ? 'Crear grupo' : 'Abrir mensaje'}
-        </button>
-      </div>
+      {isGroup && <label className="field mt-3"><span>Nombre del grupo (opcional)</span><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>}
+      {error && <FieldError>{error}</FieldError>}
     </Modal>
   );
 }

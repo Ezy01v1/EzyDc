@@ -1,9 +1,11 @@
 import type { ChannelDto } from '@ezydc/shared';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Virtuoso } from 'react-virtuoso';
 import { api } from '../../../lib/api';
 import { subscribeChannel } from '../../../lib/socket';
 import { isMuted, localAck, refreshServerBadges, toggleMute, useReadIndex } from '../../../lib/unread';
+import { useAuth } from '../../../stores/auth';
 import { useLive } from '../../../stores/live';
 import { useMessages } from '../messageCache';
 import { type ChatContext, ChatCtx } from './chatContext';
@@ -11,6 +13,8 @@ import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { TypingIndicator } from './TypingIndicator';
 import { Icon } from '../../../components/Icon';
+import { ListSkeleton } from '../../../components/States';
+import { dayLabel } from '../../../lib/format';
 
 
 
@@ -22,7 +26,13 @@ const ACK_DELAY_MS = 700;
 export default function ChatView({
   channel,
   title,
-  icon = '#',
+  leading,
+  eyebrow,
+  subtitle,
+  backTo,
+  onBack,
+  pane = false,
+  intro,
   canSend,
   canManageMessages,
   context,
@@ -31,7 +41,18 @@ export default function ChatView({
 }: {
   channel: ChannelDto;
   title: string;
-  icon?: string;
+  /** Avatar u otro elemento antes del título. */
+  leading?: ReactNode;
+  /** Texto pequeño encima del título (comunidad de la que viene). */
+  eyebrow?: string;
+  subtitle?: ReactNode;
+  /** Volver, en móvil. */
+  backTo?: string;
+  onBack?: () => void;
+  /** Dentro de la bandeja: sin botón de volver ni de silenciar. */
+  pane?: boolean;
+  /** Sustituye al saludo del principio (en un hilo, el mensaje original). */
+  intro?: ReactNode;
   canSend: boolean;
   canManageMessages: boolean;
   context: ChatContext;
@@ -40,6 +61,7 @@ export default function ChatView({
 }) {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } = useMessages(channel.id);
   const idx = useReadIndex();
+  const me = useAuth((s) => s.user?.id);
   const muted = isMuted(idx, channel.id);
 
   // Solo este canal recibe payloads completos por el socket.
@@ -86,42 +108,37 @@ export default function ChatView({
 
   return (
     <ChatCtx.Provider value={context}>
-      <main className={`chat-panel ${slot === 'thread' ? 'thread-chat' : ''}`}>
+      <main className={`chat-panel ${slot === 'thread' ? 'thread-chat' : ''} ${pane ? 'chat-pane' : ''}`}>
         <header className="chat-panel-header">
-          <button
-            className="btn-ghost -ml-2 px-2 py-1 md:hidden"
-            aria-label="Canales"
-            onClick={() => useLive.getState().set({ mobileSidebar: !useLive.getState().mobileSidebar })}
-          >
-            <Icon name="menu" size={17} />
-          </button>
-          <span className="text-fg-subtle" aria-hidden>
-            {icon === '#' ? <Icon name="hash" size={18} /> : icon === '📢' ? <Icon name="megaphone" size={18} /> : icon === '🧵' ? <Icon name="thread" size={18} /> : <Icon name={icon === '👥' ? 'users' : 'chat'} size={18} />}
-          </span>
-          <h1 className="truncate font-semibold">{title}</h1>
-          {headerActions}
-          {channel.topic && <p className="hidden truncate border-l border-surface-3 pl-3 text-sm text-fg-muted sm:block">{channel.topic}</p>}
-          <button
-            className={`btn-ghost ml-auto px-2 py-1 ${muted ? 'text-danger' : ''}`}
-            title={muted ? 'Dejar de silenciar' : 'Silenciar'}
-            aria-label={muted ? 'Dejar de silenciar' : 'Silenciar'}
-            aria-pressed={muted}
-            onClick={() => void toggleMute(channel.id, !muted)}
-          >
-            <Icon name={muted ? 'muted' : 'bell'} size={18} />
-          </button>
+          {backTo && <Link className="icon-button chat-back" to={backTo} aria-label="Volver"><Icon name="arrow_back" /></Link>}
+          {onBack && <button className="icon-button chat-back" onClick={onBack} aria-label="Volver"><Icon name="arrow_back" /></button>}
+          {leading}
+          <div className="chat-title">
+            {eyebrow && <span className="chat-eyebrow">{eyebrow}</span>}
+            <h1>{context.serverId && channel.type !== 'THREAD' ? `#${title}` : title}</h1>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          {channel.topic && !pane && <p className="chat-topic">{channel.topic}</p>}
+          <div className="chat-actions">
+            {headerActions}
+            {!pane && (!context.serverId || slot === 'thread') && (
+              <button className="icon-button" title={muted ? 'Dejar de silenciar' : 'Silenciar'} aria-label={muted ? 'Dejar de silenciar' : 'Silenciar'} aria-pressed={muted} onClick={() => void toggleMute(channel.id, !muted)}>
+                <Icon name={muted ? 'notifications_off' : 'notifications'} />
+              </button>
+            )}
+          </div>
         </header>
 
         <div className="min-h-0 flex-1">
           {isPending ? (
-            <div className="p-4 text-sm text-fg-subtle">Cargando mensajes…</div>
+            <ListSkeleton label="Cargando mensajes" />
           ) : (
             <Virtuoso
               key={channel.id}
               className="h-full"
               data={messages}
               firstItemIndex={BASE_INDEX - olderCount}
-              initialTopMostItemIndex={Math.max(0, messages.length - 1)}
+              initialTopMostItemIndex={{ index: 'LAST', align: 'end' }}
               followOutput={(atBottom) => (atBottom ? 'smooth' : false)}
               atBottomThreshold={120}
               increaseViewportBy={{ top: 400, bottom: 200 }}
@@ -131,17 +148,13 @@ export default function ChatView({
               computeItemKey={(_, m) => m.nonce ?? m.id}
               components={{
                 Header: () => (
-                  <div className="chat-history-intro px-4 pt-6 pb-2">
+                  <div className="chat-history-intro">
                     {hasNextPage ? (
                       <p className="text-center text-xs text-fg-subtle">{isFetchingNextPage ? 'Cargando…' : ' '}</p>
-                    ) : (
+                    ) : intro ?? (
                       <>
-                        <h2 className="text-xl font-semibold">
-                          {context.serverId ? `¡Bienvenido a #${title}!` : title}
-                        </h2>
-                        <p className="mt-1 text-fg-muted">
-                          {context.serverId ? 'Este es el comienzo del canal.' : 'Este es el comienzo de vuestra conversación.'}
-                        </p>
+                        <h2>{context.serverId && channel.type !== 'THREAD' ? `#${title}` : title}</h2>
+                        <p>{channel.type === 'THREAD' ? 'Aquí empieza el hilo.' : context.serverId ? 'Aquí empieza el canal.' : 'Aquí empieza vuestra conversación.'}</p>
                       </>
                     )}
                   </div>
@@ -156,15 +169,13 @@ export default function ChatView({
                   prev.author?.id === m.author?.id &&
                   new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < GROUP_WINDOW_MS;
                 // Línea "Nuevos" encima del primer mensaje no leído (si no es mío).
-                const firstUnread = !!unreadFrom && !!prev && prev.id <= unreadFrom && m.id > unreadFrom;
+                const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
+                const firstUnread = !!unreadFrom && !!prev && prev.id <= unreadFrom && m.id > unreadFrom && m.author?.id !== me;
                 return (
                   <>
-                    {firstUnread && (
-                      <div className="mx-4 my-2 flex items-center gap-2 text-[0.7rem] font-bold text-danger" role="separator">
-                        <span className="h-px flex-1 bg-danger/60" /> NUEVOS
-                      </div>
-                    )}
-                    <MessageItem message={m} grouped={grouped && !firstUnread} canManage={canManageMessages} />
+                    {newDay && <div className="day-separator" role="separator"><span>{dayLabel(m.createdAt)}</span></div>}
+                    {firstUnread && <div className="new-separator" role="separator"><span>NUEVOS</span></div>}
+                    <MessageItem message={m} grouped={grouped && !firstUnread && !newDay} canManage={canManageMessages} />
                   </>
                 );
               }}
@@ -172,9 +183,9 @@ export default function ChatView({
           )}
         </div>
 
-        <div className="composer-container relative px-4 pb-5">
+        <div className="composer-container">
           <TypingIndicator channelId={channel.id} />
-          <Composer channel={channel} placeholderName={context.serverId ? `#${title}` : title} disabled={!canSend} />
+          <Composer channel={channel} placeholderName={context.serverId && channel.type !== 'THREAD' ? `#${title}` : title} thread={channel.type === 'THREAD'} disabled={!canSend} />
         </div>
       </main>
     </ChatCtx.Provider>

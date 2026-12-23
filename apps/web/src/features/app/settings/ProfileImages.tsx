@@ -69,17 +69,17 @@ export function ProfileImages() {
   const avatarUrl = selection?.kind === 'avatar' ? selection.url : user.avatarUrl;
   const bannerUrl = selection?.kind === 'banner' ? selection.url : user.bannerUrl;
   return <section className="profile-images" aria-label="Imágenes del perfil">
-    <div className="profile-image-preview">{bannerUrl && <img className="profile-cover" src={bannerUrl} alt="Banner del perfil" />}<div className="profile-image-identity"><Avatar user={{ ...user, avatarUrl }} size={72} /><strong>{user.displayName ?? user.username}</strong></div></div>
-    <p className="mt-3 text-xs text-fg-muted">PNG, JPG o WebP, hasta 10 MB. Recorte centrado: avatar cuadrado y banner panorámico. Revisa el resultado antes de aplicar.</p>
+    <div className="profile-image-preview">{bannerUrl && <img className="profile-image-cover" src={bannerUrl} alt="Banner del perfil" />}<div className="profile-image-identity"><Avatar user={{ ...user, avatarUrl }} size={72} /><strong>{user.displayName ?? user.username}</strong></div></div>
+    <p className="hint mt-3">PNG, JPG o WebP, hasta 10 MB. Recorte centrado: avatar cuadrado y banner panorámico. Revisa el resultado antes de aplicar.</p>
     <div className="profile-image-actions">
-      <button type="button" className="btn-ghost" disabled={busy || !!selection} onClick={() => avatarInput.current?.click()}>Cambiar avatar</button>
-      <button type="button" className="btn-ghost" disabled={busy || !!selection} onClick={() => bannerInput.current?.click()}>Cambiar banner</button>
-      {user.avatarUrl && <button type="button" className="btn-ghost" disabled={busy || !!selection} onClick={() => void save('avatar', true)}>Quitar avatar</button>}
-      {user.bannerUrl && <button type="button" className="btn-ghost" disabled={busy || !!selection} onClick={() => void save('banner', true)}>Quitar banner</button>}
+      <button type="button" className="btn-secondary btn-sm" disabled={busy || !!selection} onClick={() => avatarInput.current?.click()}>Cambiar avatar</button>
+      <button type="button" className="btn-secondary btn-sm" disabled={busy || !!selection} onClick={() => bannerInput.current?.click()}>Cambiar banner</button>
+      {user.avatarUrl && <button type="button" className="btn-secondary btn-sm" disabled={busy || !!selection} onClick={() => void save('avatar', true)}>Quitar avatar</button>}
+      {user.bannerUrl && <button type="button" className="btn-secondary btn-sm" disabled={busy || !!selection} onClick={() => void save('banner', true)}>Quitar banner</button>}
     </div>
     <input ref={avatarInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Elegir avatar" hidden onChange={(e) => { void choose(e.target.files?.[0], 'avatar'); e.target.value = ''; }} />
     <input ref={bannerInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Elegir banner" hidden onChange={(e) => { void choose(e.target.files?.[0], 'banner'); e.target.value = ''; }} />
-    {selection && <div className="profile-image-actions"><button type="button" className="btn-primary" disabled={busy} onClick={() => void save(selection.kind)}>Aplicar {selection.kind === 'avatar' ? 'avatar' : 'banner'}</button><button type="button" className="btn-ghost" disabled={busy} onClick={cancel}>Cancelar</button></div>}
+    {selection && <div className="profile-image-actions"><button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => void save(selection.kind)}>Aplicar {selection.kind === 'avatar' ? 'avatar' : 'banner'}</button><button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={cancel}>Cancelar</button></div>}
     <p className="text-sm text-fg-muted" role="status">{busy ? `Preparando o guardando imagen… ${progress > 0 ? `${progress} %` : ''}` : message}</p>
   </section>;
 }
