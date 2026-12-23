@@ -1,6 +1,6 @@
 /* Service worker de ezyDC: caché del "cascarón" de la app + notificaciones push.
  * Sin dependencias (sin Workbox) para que pese ~3 KB. */
-const VERSION = 'ezydc-v1';
+const VERSION = 'ezydc-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
