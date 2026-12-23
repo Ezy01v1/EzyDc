@@ -19,6 +19,18 @@ export interface UserSelf extends UserPublic {
   totpEnabled: boolean;
 }
 
+export interface VoiceOccupant {
+  user: UserPublic;
+  micMuted: boolean;
+  sharingScreen: boolean;
+}
+
+export interface VoiceOccupant {
+  user: UserPublic;
+  micMuted: boolean;
+  sharingScreen: boolean;
+}
+
 export type ChannelType = 'TEXT' | 'VOICE' | 'ANNOUNCEMENT' | 'CATEGORY' | 'DM' | 'GROUP_DM' | 'THREAD';
 
 export interface ChannelDto {

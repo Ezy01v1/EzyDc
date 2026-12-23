@@ -8,15 +8,16 @@ import { useLive } from '../../stores/live';
 import { ChannelSidebar } from './ChannelSidebar';
 import type { ChatContext } from './chat/chatContext';
 import { ContextBanner } from './ContextBanner';
+import type { VoiceDestination } from './AppLayout';
 import { Icon } from '../../components/Icon';
 
 // El chat (react-virtuoso + markdown) y la lista de miembros son chunks aparte.
 const ChatView = lazy(() => import('./chat/ChatView'));
 const MemberList = lazy(() => import('./MemberList'));
 const ThreadPanel = lazy(() => import('./chat/ThreadPanel'));
-const VoiceChannel = lazy(() => import('./VoiceChannel'));
 
-export function ServerView({ serverId, channelId }: { serverId: string; channelId?: string }) {
+
+export function ServerView({ serverId, channelId, activeVoiceId, onJoinVoice }: { serverId: string; channelId?: string; activeVoiceId?: string; onJoinVoice: (destination: VoiceDestination) => void }) {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const linkedThread = search.get('thread') ?? undefined;
@@ -87,8 +88,29 @@ export function ServerView({ serverId, channelId }: { serverId: string; channelI
             headerActions={<button className="btn-ghost chat-header-action" aria-label="Hilos" onClick={() => openThread()}><Icon name="thread" size={17} /><span>Hilos</span></button>}
           />
         ) : channel?.type === 'VOICE' ? (
-          <VoiceChannel key={channel.id} id={channel.id} name={channel.name ?? 'Voz'} canConnect={hasPermission(perms, Permission.CONNECT)}
-            names={new Map(chatContext.people.map((person) => [person.id, person.displayName ?? person.username]))} />
+          <section className="chat-panel items-center justify-center gap-4 p-4">
+            <h2 className="text-xl font-semibold">{channel.name ?? 'Voz'}</h2>
+            {activeVoiceId === channel.id ? <p>Controles de llamada abajo.</p> : (
+              <button className="btn-primary" disabled={!hasPermission(perms, Permission.CONNECT)} onClick={() => onJoinVoice({
+                id: channel.id,
+                name: channel.name ?? 'Voz',
+                href: '/channels/' + serverId + '/' + channel.id,
+                names: new Map(chatContext.people.map((person) => [person.id, person])),
+              })}>{activeVoiceId ? 'Cambiar a este canal de voz' : 'Entrar al canal de voz'}</button>
+            )}
+            {import.meta.env.DEV && !activeVoiceId && (
+              <button className="btn-ghost" onClick={() => onJoinVoice({
+                id: channel.id,
+                name: channel.name ?? 'Voz',
+                href: '/channels/' + serverId + '/' + channel.id,
+                names: new Map([
+                  ['demo-lucia', { id: 'demo-lucia', username: 'lucia', displayName: 'Lucía Torres', avatarUrl: null }],
+                  ['demo-mateo', { id: 'demo-mateo', username: 'mateo', displayName: 'Mateo', avatarUrl: null }],
+                ]),
+                preview: true,
+              })}>Ver controles sin llamar</button>
+            )}
+          </section>
         ) : (
           <div className="grid flex-1 place-items-center p-6 text-center text-fg-muted">
             Selecciona un canal para empezar.

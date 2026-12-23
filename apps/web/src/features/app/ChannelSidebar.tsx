@@ -1,5 +1,5 @@
-import { type ChannelDto, hasPermission, Permission, type ServerDetail } from '@ezydc/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { type ChannelDto, hasPermission, Permission, type ServerDetail, type VoiceOccupant } from '@ezydc/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type DragEvent, lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../lib/api';
@@ -13,6 +13,8 @@ import { UserPanel } from './UserPanel';
 import { ServerNotifications } from './ServerNotifications';
 import { SpaceOverview } from './SpaceOverview';
 import { Icon } from '../../components/Icon';
+import { Avatar } from '../../components/Avatar';
+import { displayName } from '../../lib/format';
 
 // Pantallas de ajustes: chunks aparte, solo se descargan si se abren.
 const ServerSettings = lazy(() => import('./settings/ServerSettings'));
@@ -62,6 +64,13 @@ export function ChannelSidebar({
     hasPermission(BigInt(server.channelPermissions[id] ?? '0'), Permission.MANAGE_ROLES);
   const isOwner = server.ownerId === me;
   const groups = useMemo(() => groupChannels(server.channels), [server.channels]);
+  const { data: voiceOccupants } = useQuery({
+    queryKey: ['voice-occupants', server.id],
+    queryFn: () => api<Record<string, VoiceOccupant[]>>('/voice/servers/' + server.id + '/occupants'),
+    enabled: server.channels.some((channel) => channel.type === 'VOICE'),
+    refetchInterval: 10_000,
+    retry: false,
+  });
 
   /** Drag & drop: soltar un canal sobre otro lo coloca antes de él (incluso en otra categoría). */
   async function onDrop(e: DragEvent, target: ChannelDto) {
@@ -159,8 +168,8 @@ export function ChannelSidebar({
               const isUnread = !active && !muted && isUnread_(idx, c.id, c.lastMessageId);
               const mentions = active ? 0 : mentionCount(idx, c.id);
               return (
+                <div key={c.id}>
                 <Link
-                  key={c.id}
                   to={`/channels/${server.id}/${c.id}`}
                   draggable={canManage}
                   onDragStart={() => setDragId(c.id)}
@@ -199,6 +208,19 @@ export function ChannelSidebar({
                     </button>
                   )}
                 </Link>
+                {c.type === 'VOICE' && (voiceOccupants?.[c.id]?.length ?? 0) > 0 && (
+                  <ul className="mb-2 ml-6 space-y-1" aria-label={'En voz en ' + c.name}>
+                    {voiceOccupants?.[c.id]?.map(({ user, micMuted, sharingScreen }) => (
+                      <li key={user.id} className="flex items-center gap-2 py-1 text-xs">
+                        <Avatar user={user} size={20} />
+                        <span className="min-w-0 flex-1 truncate">{displayName(user)}</span>
+                        {micMuted && <span title="Micrófono silenciado" aria-label="Micrófono silenciado"><Icon name="muted" size={14} /></span>}
+                        {sharingScreen && <span className="text-accent" title="Compartiendo pantalla">En pantalla</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                </div>
               );
             })}
           </div>

@@ -72,13 +72,19 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [x] Hilos desde un mensaje, panel lateral, listado, archivo/reapertura y autoarchivo tras 24 h de inactividad. Permisos heredados del canal padre y dos suscripciones simultáneas. Migración `20261122000000_thread_activity` aplicada solo en la rama de pruebas.
 
 ## Fase 4 — Voz y vídeo (LiveKit Cloud)
+- [x] Demostración local de la barra y la cuadrícula dentro de ezyDC, con participantes de ejemplo y sin conexión a LiveKit. Revisada en el navegador integrado. Disponible desde «Ver controles sin llamar» en desarrollo.
 - [x] Token de LiveKit firmado por canal, con permisos de entrada y publicación exclusiva de micrófono. Verificado localmente con credenciales sintéticas.
 - [x] Interfaz inicial de voz para entrar con micrófono apagado, escuchar, activar/silenciar y salir.
 - [x] Prueba real de llamada con dos personas desde redes distintas. El usuario confirmó que pudo escuchar a la otra persona y que la prueba fue exitosa.
 - [x] Controles de silencio del audio recibido, indicador de quién habla y volumen por persona. Compilación web verificada.
 - [x] Controles de cámara y compartir pantalla con vídeo remoto. El permiso STREAM habilita ambos y SPEAK controla el micrófono.
 - [ ] Registrar la confirmación por separado de audio en ambos sentidos, cámara y pantalla compartida con dispositivos reales. La prueba general fue exitosa, pero falta precisar los detalles que observó el usuario.
-- [ ] Revisar el comportamiento al reconectar y confirmar que salir o dejar de compartir detiene la transmisión. Evaluar mantener activa la llamada al navegar entre canales.
+- [x] Barra de llamada persistente con acceso al micrófono y Salir. Con dos cuentas y LiveKit real, se comprobó que la conexión continúa al pasar a un canal de texto y a Mensajes directos, y que Salir elimina al participante de la sala.
+- [x] Vista previa de cámara y pantalla propias, fichas con avatar y estado de cámara apagada, y opción para ampliar y volver a la cuadrícula.
+- [x] Corrección de fichas negras acumuladas. Las fichas de pantalla se retiran al finalizar la pista y el reproductor se desconecta al desmontarse.
+- [x] Participantes visibles bajo cada canal de voz autorizado, con avatar e indicadores de silencio y pantalla compartida. La lista se actualiza cada diez segundos. Se comprobó con dos cuentas la presencia y el indicador de silencio.
+- [ ] Probar con dispositivos reales la activación y el silencio del micrófono desde la barra, la vista previa de cámara y pantalla, y el indicador de pantalla en la lista de canales. Compartir y detener varias veces para confirmar que no quedan fichas negras.
+- [ ] Revisar la reconexión y confirmar que salir o dejar de compartir detiene la transmisión.
 
 ## Fase 5 — Moderación, bots y búsqueda
 - [ ] Kick, ban, timeout, slowmode, filtro de palabras, logs de auditoría.
@@ -87,6 +93,8 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [ ] Archivado de mensajes antiguos.
 
 ## Fase 6 — Personalización
+- [x] Propuestas de portada de comunidad e inicio de conversaciones en Stitch, con vistas de escritorio y móvil.
+- [ ] Elegir y aplicar la siguiente dirección visual. Revisar en Stitch el flujo entre bandeja, portada de comunidad y chat con un hilo abierto y la barra de llamada. [Proyecto de diseño](https://stitch.withgoogle.com/projects/3551928193939557086).
 - [x] Rediseño integrado en React: navegación global, paneles de comunidad y perfil, conversaciones filtrables, buscador de navegación, iconos coherentes y composición adaptable a móvil. Acentos turquesa/violeta/coral persistidos por dispositivo.
 - [x] Selector de tema claro/oscuro, color personalizado con ajuste de contraste y tamaño de texto (90–120 %). Persistencia local compatible con el acento anterior y restablecimiento. Build y revisión aislada del componente en navegador completados el 24/11/2026; la rama de pruebas anterior ya caducó.
 - [x] Avatar y banner: subida firmada por usuario y tipo, PNG/JPG/WebP, límite preparado de 2 MB, vista previa con recorte centrado, aplicar/cancelar y quitar. Banner visible en el perfil de DMs. “Sobre mí” ya editable. Sin cambios de esquema.
