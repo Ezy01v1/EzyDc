@@ -36,6 +36,8 @@ export interface ChannelMeta {
   id: string;
   serverId: string | null;
   type: ChannelType;
+  parentId?: string | null;
+  archived?: boolean;
   overwrites: { targetId: string; type: 'ROLE' | 'MEMBER'; allow: string; deny: string }[];
 }
 
@@ -114,7 +116,7 @@ export class PermissionsService {
 
     const ch = await this.prisma.channel.findUnique({
       where: { id: channelId },
-      select: { id: true, serverId: true, type: true, overwrites: true },
+      select: { id: true, serverId: true, type: true, overwrites: true, parentId: true, archived: true },
     });
     if (!ch) {
       await this.cache.set(key, false, 30);
@@ -124,6 +126,8 @@ export class PermissionsService {
       id: ch.id,
       serverId: ch.serverId,
       type: ch.type,
+      parentId: ch.parentId,
+      archived: ch.archived,
       overwrites: ch.overwrites.map((o) => ({
         targetId: o.targetId,
         type: o.type,
@@ -139,6 +143,13 @@ export class PermissionsService {
   async channelPermissions(channelId: string, userId: string): Promise<{ perms: bigint; meta: ChannelMeta }> {
     const meta = await this.getChannelMeta(channelId);
     if (!meta) throw new NotFoundException('Canal no encontrado');
+    if (meta.type === 'THREAD') {
+      if (!meta.parentId) throw new NotFoundException('Hilo no encontrado');
+      const parent = await this.getChannelMeta(meta.parentId);
+      if (!parent || !['TEXT', 'ANNOUNCEMENT'].includes(parent.type) || parent.serverId !== meta.serverId) throw new NotFoundException('Hilo no encontrado');
+      const result = await this.channelPermissions(parent.id, userId);
+      return { perms: result.perms, meta };
+    }
 
     if (!meta.serverId) {
       const p = await this.prisma.dmParticipant.findUnique({
@@ -179,6 +190,7 @@ export class PermissionsService {
 
   async invalidateMember(serverId: string, userId: string): Promise<void> {
     await this.cache.del(this.baseKey(serverId, await this.version(serverId), userId));
+    await this.invalidateServer(serverId);
   }
 
   /** Invalida los permisos de TODOS los miembros del servidor (cambio de roles). */
@@ -186,8 +198,10 @@ export class PermissionsService {
     await this.cache.incr(this.verKey(serverId), 1, VERSION_TTL);
   }
 
-  invalidateChannel(channelId: string): Promise<void> {
-    return this.cache.del(this.chanKey(channelId));
+  async invalidateChannel(channelId: string): Promise<void> {
+    const meta = await this.getChannelMeta(channelId);
+    await this.cache.del(this.chanKey(channelId));
+    if (meta?.serverId) await this.invalidateServer(meta.serverId);
   }
 
   // ───────── tiempo real consciente de permisos ─────────
@@ -207,6 +221,10 @@ export class PermissionsService {
    * y ningún override lo deniega (los allow nunca quitan visibilidad).
    */
   async isPublic(meta: ChannelMeta): Promise<boolean> {
+    if (meta.type === 'THREAD') {
+      const parent = meta.parentId ? await this.getChannelMeta(meta.parentId) : null;
+      return parent ? this.isPublic(parent) : false;
+    }
     if (!meta.serverId) return false;
     if (meta.overwrites.some((o) => (BigInt(o.deny) & Permission.VIEW_CHANNEL) !== 0n)) return false;
     return hasPermission(await this.everyonePerms(meta.serverId), Permission.VIEW_CHANNEL);
@@ -227,19 +245,18 @@ export class PermissionsService {
       io.to(room.server(meta.serverId)).emit(event, payload);
       return;
     }
-    const sockets = await io.in(room.server(meta.serverId)).fetchSockets();
-    const allowed = new Map<string, boolean>();
-    const ids: string[] = [];
-    for (const s of sockets) {
-      const userId = (s.data as { userId?: string }).userId;
-      if (!userId) continue;
-      if (!allowed.has(userId)) {
-        const { perms } = await this.channelPermissions(meta.id, userId);
-        allowed.set(userId, hasPermission(perms, Permission.VIEW_CHANNEL));
+    const key = `perm:viewers:${meta.id}:${await this.version(meta.serverId)}`;
+    let allowed = await this.cache.get<string[]>(key);
+    if (!allowed) {
+      const members = await this.prisma.member.findMany({ where: { serverId: meta.serverId }, select: { userId: true } });
+      allowed = [];
+      for (const member of members) {
+        const { perms } = await this.channelPermissions(meta.id, member.userId);
+        if (hasPermission(perms, Permission.VIEW_CHANNEL)) allowed.push(member.userId);
       }
-      if (allowed.get(userId)) ids.push(s.id);
+      await this.cache.set(key, allowed, TTL);
     }
-    if (ids.length) io.to(ids).emit(event, payload);
+    if (allowed.length) io.to(allowed.map(room.user)).emit(event, payload);
   }
 
   /**

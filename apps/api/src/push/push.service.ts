@@ -1,10 +1,11 @@
+import { PresenceService } from '../core/presence.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { PushSubscriptionInput } from '@ezydc/shared';
 import webpush from 'web-push';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { CacheService } from '../core/cache.service';
 import { PrismaService } from '../core/prisma.service';
-import { presenceKey } from '../servers/servers.service';
+
 
 export interface PushPayload {
   title: string;
@@ -30,6 +31,7 @@ export class PushService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cache: CacheService,
+    private readonly presence: PresenceService,
     @Inject(APP_CONFIG) cfg: AppConfig,
   ) {
     this.enabled = !!(cfg.VAPID_PUBLIC_KEY && cfg.VAPID_PRIVATE_KEY);
@@ -58,7 +60,7 @@ export class PushService {
 
   private async send(userIds: string[], ctx: { channelId: string; serverId: string | null }, payload: PushPayload): Promise<void> {
     // 1) Fuera quien tiene sockets abiertos.
-    const conns = await this.cache.mget<number>(userIds.map(presenceKey));
+    const conns = await this.presence.counts(userIds);
     let targets = userIds.filter((_, i) => !conns[i] || conns[i]! <= 0);
     if (!targets.length) return;
     // 2) Fuera quien silenció el canal o el servidor.
@@ -67,8 +69,7 @@ export class PushService {
       where: {
         userId: { in: targets },
         targetId: { in: [ctx.channelId, ...(ctx.serverId ? [ctx.serverId] : [])] },
-        muted: true,
-        OR: [{ muteUntil: null }, { muteUntil: { gt: now } }],
+        OR: [{ level: 'NONE' }, { muted: true, OR: [{ muteUntil: null }, { muteUntil: { gt: now } }] }],
       },
       select: { userId: true },
     });

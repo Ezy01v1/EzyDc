@@ -16,7 +16,10 @@ import { displayName } from '../../../lib/format';
 import { qk } from '../../../lib/queryClient';
 import { byPositionDesc, hex } from '../../../lib/roles';
 import { useAuth } from '../../../stores/auth';
-import { SettingsShell } from './SettingsShell';
+import { Icon, type IconName } from '../../../components/Icon';
+import { confirmAction, errorText, toast } from '../../../stores/ui';
+import { FieldError } from '../modals/AddServerModal';
+import { SettingsHeader, SettingsShell, type Tab } from './SettingsShell';
 
 type TabId = 'general' | 'permissions';
 
@@ -32,15 +35,16 @@ export default function ChannelSettings({
   const perms = BigInt(server.channelPermissions[channel.id] ?? '0');
   const canManageChannel = hasPermission(perms, Permission.MANAGE_CHANNELS);
   const canManageRoles = hasPermission(perms, Permission.MANAGE_ROLES);
-  const tabs = [
-    ...(canManageChannel ? [{ id: 'general' as const, label: 'General' }] : []),
-    ...(canManageRoles ? [{ id: 'permissions' as const, label: 'Permisos' }] : []),
+  const tabs: Tab<TabId>[] = [
+    ...(canManageChannel ? [{ id: 'general' as const, label: 'General', icon: 'tune' as const, hint: 'Nombre, tema y categoría' }] : []),
+    ...(canManageRoles ? [{ id: 'permissions' as const, label: 'Permisos', icon: 'shield' as const, hint: 'Quién puede ver y escribir' }] : []),
   ];
-  const [tab, setTab] = useState<TabId>(tabs[0]?.id ?? 'general');
+  const [tab, setTab] = useState<TabId | null>(null);
+  const active = tab ?? tabs[0]?.id;
 
   return (
-    <SettingsShell title={`# ${channel.name ?? ''}`} tabs={tabs} active={tab} onTab={setTab} onClose={onClose}>
-      {tab === 'general' ? (
+    <SettingsShell title="Ajustes de canal" heading={`${channel.type === 'VOICE' ? '' : '#'}${channel.name ?? ''}`} tabs={tabs} active={tab} onTab={setTab} onClose={onClose}>
+      {active === 'general' ? (
         <GeneralTab server={server} channel={channel} onClose={onClose} />
       ) : (
         <PermissionsTab server={server} channel={channel} />
@@ -54,67 +58,52 @@ function GeneralTab({ server, channel, onClose }: { server: ServerDetail; channe
   const navigate = useNavigate();
   const [name, setName] = useState(channel.name ?? '');
   const [topic, setTopic] = useState(channel.topic ?? '');
-  const [slowmode, setSlowmode] = useState(channel.slowmodeSeconds);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [parent, setParent] = useState(channel.parentId);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const categories = server.channels.filter((c) => c.type === 'CATEGORY').sort((a, b) => a.position - b.position);
+  const dirty = name !== (channel.name ?? '') || topic !== (channel.topic ?? '') || parent !== channel.parentId;
   const isText = channel.type === 'TEXT' || channel.type === 'ANNOUNCEMENT';
 
   async function save() {
+    setBusy(true);
+    setError('');
     try {
-      await api(`/channels/${channel.id}`, {
-        method: 'PATCH',
-        body: { name, ...(isText ? { topic: topic || null, slowmodeSeconds: slowmode } : {}) },
-      });
+      await api(`/channels/${channel.id}`, { method: 'PATCH', body: { name, ...(isText ? { topic: topic || null } : {}) } });
+      if (parent !== channel.parentId) {
+        const position = server.channels.filter((c) => c.parentId === parent && c.type !== 'CATEGORY').length;
+        await api(`/servers/${server.id}/channels/positions`, { method: 'PATCH', body: [{ id: channel.id, position, parentId: parent }] });
+      }
       await qc.invalidateQueries({ queryKey: qk.server(server.id) });
-      setMsg({ ok: true, text: 'Guardado' });
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Error' });
-    }
+      toast('Canal guardado');
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
 
   async function remove() {
-    if (!window.confirm(`¿Eliminar #${channel.name}? Se borrarán todos sus mensajes.`)) return;
-    await api(`/channels/${channel.id}`, { method: 'DELETE' });
-    await qc.invalidateQueries({ queryKey: qk.server(server.id) });
-    onClose();
-    navigate(`/channels/${server.id}`, { replace: true });
+    if (!(await confirmAction({ title: 'Eliminar canal', body: `Se eliminará «${channel.name}» y todo su historial. No se puede deshacer.`, action: 'Eliminar' }))) return;
+    try {
+      await api(`/channels/${channel.id}`, { method: 'DELETE' });
+      onClose();
+      navigate(`/channels/${server.id}`, { replace: true });
+      await qc.invalidateQueries({ queryKey: qk.server(server.id) });
+      toast('Canal eliminado');
+    } catch (e) { setError(errorText(e)); }
   }
 
   return (
-    <div>
-      <h1 className="mb-6 text-xl font-bold">General</h1>
-      <label className="mb-4 block">
-        <span className="mb-1.5 block text-xs font-bold tracking-wide text-fg-muted uppercase">Nombre</span>
-        <input className="input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-      </label>
-      {isText && (
-        <>
-          <label className="mb-4 block">
-            <span className="mb-1.5 block text-xs font-bold tracking-wide text-fg-muted uppercase">Tema</span>
-            <textarea className="input resize-none" rows={3} maxLength={1024} value={topic} onChange={(e) => setTopic(e.target.value)} />
-          </label>
-          <label className="mb-4 block">
-            <span className="mb-1.5 block text-xs font-bold tracking-wide text-fg-muted uppercase">Modo lento</span>
-            <select className="input" value={slowmode} onChange={(e) => setSlowmode(Number(e.target.value))}>
-              {[0, 5, 10, 30, 60, 300, 900, 3600].map((s) => (
-                <option key={s} value={s}>
-                  {s === 0 ? 'Desactivado' : s < 60 ? `${s} s` : `${s / 60} min`}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs text-fg-subtle">Se aplicará en la Fase 5 (moderación).</span>
-          </label>
-        </>
-      )}
-      {msg && <p className={`mb-3 text-sm ${msg.ok ? 'text-ok' : 'text-danger'}`}>{msg.text}</p>}
-      <div className="flex justify-between gap-2 border-t border-surface-3 pt-4">
-        <button className="btn-ghost text-danger" onClick={() => void remove()}>
-          Eliminar canal
-        </button>
-        <button className="btn-primary" onClick={() => void save()}>
-          Guardar
-        </button>
-      </div>
-    </div>
+    <>
+      <SettingsHeader title="General">Cómo se presenta el canal.</SettingsHeader>
+      <form className="card settings-card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <label className="field"><span>Nombre del canal</span><input className="input" value={name} required maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
+        {isText && <label className="field"><span>Tema del canal</span><textarea className="input resize-none" rows={3} maxLength={1024} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="De qué se habla aquí" /></label>}
+        {categories.length > 0 && <label className="field"><span>Categoría</span><select className="input" value={parent ?? ''} onChange={(e) => setParent(e.target.value || null)}><option value="">Sin categoría</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        {error && <FieldError>{error}</FieldError>}
+        <div className="flex flex-wrap justify-between gap-3">
+          <button type="button" className="btn-outline-danger" onClick={() => void remove()}><Icon name="delete" size={18} />Eliminar canal</button>
+          <button className="btn-primary" disabled={busy || !dirty || !name.trim()}>Guardar</button>
+        </div>
+      </form>
+    </>
   );
 }
 
@@ -198,34 +187,40 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold">Permisos del canal</h1>
-      <p className="mb-6 text-sm text-fg-muted">
-        Los overrides se aplican sobre los permisos del servidor: primero @everyone, luego los roles y por último el miembro. Para hacer el
-        canal privado, deniega <strong>Ver canal</strong> a @everyone y permítelo a un rol.
-      </p>
-      {error && <p className="mb-4 rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}
+      <SettingsHeader
+        title="Permisos"
+        action={channel.parentId && (
+          <button className="btn-secondary" onClick={() => {
+            setError(null);
+            void api(`/channels/${channel.id}/sync-permissions`, { method: 'POST' })
+              .then(async () => { await qc.invalidateQueries({ queryKey: key }); await qc.invalidateQueries({ queryKey: qk.server(server.id) }); toast('Permisos copiados de la categoría'); })
+              .catch((e) => setError(errorText(e)));
+          }}><Icon name="content_copy" size={18} />Copiar permisos de la categoría</button>
+        )}
+      >Para hacerlo privado, deniega «Ver canal» a @everyone y permítelo a un rol.</SettingsHeader>
+      {error && <FieldError>{error}</FieldError>}
 
-      <div className="flex flex-col gap-6 md:flex-row">
-        <div className="shrink-0 md:w-52">
+      <div className="split-settings">
+        <div className="card">
+          <h2 className="mb-3">Roles y miembros</h2>
           <ul className="mb-3 flex flex-col gap-0.5">
             {targets.map((t) => (
               <li key={t.id} className="flex items-center">
                 <button
                   onClick={() => setSelected(t.id)}
-                  className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
-                    current.id === t.id ? 'bg-surface-3' : 'hover:bg-surface-3/60'
-                  }`}
+                  className="nav-item"
+                  aria-current={current.id === t.id ? 'true' : undefined}
                 >
                   {t.type === 'ROLE' ? (
                     <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: roleColor(t.id) }} />
                   ) : (
-                    <span aria-hidden>👤</span>
+                    <Icon name="person" size={18} />
                   )}
                   <span className="truncate">{label(t)}</span>
                 </button>
                 {t.id !== server.id && (
-                  <button aria-label={`Quitar override de ${label(t)}`} className="px-1.5 text-fg-subtle hover:text-danger" onClick={() => void removeTarget(t.id)}>
-                    ✕
+                  <button aria-label={`Quitar ajuste de ${label(t)}`} className="icon-button" onClick={() => void removeTarget(t.id)}>
+                    <Icon name="close" size={16} />
                   </button>
                 )}
               </li>
@@ -243,7 +238,7 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
                 void write({ allow: 0n, deny: 0n }, t.type, t.id);
               }}
             >
-              <option value="">+ Añadir rol o miembro</option>
+              <option value="">Añadir rol o miembro…</option>
               {addable.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -253,10 +248,11 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
           )}
         </div>
 
-        <section className="min-w-0 flex-1">
+        <section className="card min-w-0">
+          <h2 className="mb-4">Permisos de {label(current)}</h2>
           {PERMISSION_GROUPS.filter((g) => g.channel || g.title === 'General').map((g) => (
             <div key={g.title} className="mb-6">
-              <h3 className="mb-2 text-xs font-bold tracking-wide text-fg-subtle uppercase">{g.title}</h3>
+              <h3 className="mb-1">{g.title}</h3>
               <div className="divide-y divide-surface-3">
                 {g.items
                   .filter((it) => g.channel || it.key === 'MANAGE_CHANNELS' || it.key === 'MANAGE_ROLES' || it.key === 'CREATE_INVITE')
@@ -265,12 +261,12 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
                     const value: Tri = (allow & bit) === bit ? 'allow' : (deny & bit) === bit ? 'deny' : 'inherit';
                     const locked = !isOwner && !hasPermission(myPerms, bit);
                     return (
-                      <div key={it.key} className="flex items-center justify-between gap-4 py-2.5">
+                      <div key={it.key} className="permission-row">
                         <div className="min-w-0">
                           <div className="text-sm font-medium">{it.label}</div>
                           <div className="text-xs text-fg-subtle">{it.description}</div>
                         </div>
-                        <TriState value={value} onChange={(v) => setTri(bit, v)} disabled={locked} />
+                        <TriState label={it.label} value={value} onChange={(v) => setTri(bit, v)} disabled={locked} />
                       </div>
                     );
                   })}
@@ -283,27 +279,16 @@ function PermissionsTab({ server, channel }: { server: ServerDetail; channel: Ch
   );
 }
 
-function TriState({ value, onChange, disabled }: { value: Tri; onChange: (v: Tri) => void; disabled: boolean }) {
-  const opts: { v: Tri; label: string; cls: string }[] = [
-    { v: 'deny', label: '✕', cls: 'bg-danger text-white' },
-    { v: 'inherit', label: '/', cls: 'bg-surface-3 text-fg' },
-    { v: 'allow', label: '✓', cls: 'bg-ok text-white' },
-  ];
+const TRI: { v: Tri; label: string; icon: IconName | null }[] = [
+  { v: 'deny', label: 'Denegar', icon: 'close' },
+  { v: 'inherit', label: 'Heredar', icon: null },
+  { v: 'allow', label: 'Permitir', icon: 'check' },
+];
+
+function TriState({ label, value, onChange, disabled }: { label: string; value: Tri; onChange: (v: Tri) => void; disabled: boolean }) {
   return (
-    <div className="flex shrink-0 overflow-hidden rounded-md border border-surface-3" role="radiogroup">
-      {opts.map((o) => (
-        <button
-          key={o.v}
-          role="radio"
-          aria-checked={value === o.v}
-          aria-label={o.v === 'deny' ? 'Denegar' : o.v === 'allow' ? 'Permitir' : 'Heredar'}
-          disabled={disabled}
-          onClick={() => onChange(o.v)}
-          className={`h-7 w-8 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${value === o.v ? o.cls : 'text-fg-subtle hover:bg-surface-3/60'}`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div className="tri-state" role="radiogroup" aria-label={label}>
+      {TRI.map((o) => <button key={o.v} role="radio" aria-checked={value === o.v} data-value={o.v} disabled={disabled} onClick={() => onChange(o.v)}>{o.icon ? <Icon name={o.icon} size={16} /> : <span aria-hidden="true">–</span>}{o.label}</button>)}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { DeleteObjectsCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -94,6 +94,18 @@ export class StorageService {
   }
 
   /** Borrado de mejor esfuerzo (no bloquea ni falla la operación que lo pide). */
+  async list(prefix: string, cursor?: string) {
+    const result = await this.client().send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: cursor, MaxKeys: 1000 }));
+    return { objects: (result.Contents ?? []).filter((o) => o.Key && o.LastModified).map((o) => ({ key: o.Key!, modified: o.LastModified! })), next: result.NextContinuationToken };
+  }
+
+  async deleteAndWait(keys: string[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const result = await this.client().send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }));
+      if (result.Errors?.length) throw new Error(`No se pudieron borrar ${result.Errors.length} objetos`);
+    }
+  }
+
   deleteKeys(keys: string[]): void {
     if (!this.s3 || keys.length === 0) return;
     const s3 = this.s3;

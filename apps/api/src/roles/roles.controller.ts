@@ -63,6 +63,10 @@ export class RolesController {
     return this.roles.listOverwrites(channelId, me);
   }
 
+  @Post('channels/:id/sync-permissions')
+  @HttpCode(204)
+  sync(@CurrentUser() me: string, @Param('id', id()) channelId: string) { return this.roles.syncCategory(channelId, me); }
+
   @Put('channels/:id/overwrites/:targetId')
   putOverwrite(
     @CurrentUser() me: string,

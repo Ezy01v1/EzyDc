@@ -8,13 +8,17 @@ interface LiveState {
   presence: Record<string, PresenceStatus>;
   latencyMs: number | null;
   connected: boolean;
+  /** Evita avisar de «sin conexión» durante el primer arranque. */
+  everConnected: boolean;
   replyTo: MessageDto | null;
-  mobileSidebar: boolean;
 
   setTyping: (channelId: string, userId: string, name: string) => void;
   clearTyping: (channelId: string, userId: string) => void;
   setPresence: (userId: string, s: PresenceStatus) => void;
-  set: (p: Partial<Pick<LiveState, 'latencyMs' | 'connected' | 'replyTo' | 'mobileSidebar'>>) => void;
+  /** Solo rellena lo que aún no se conoce. */
+  seedPresence: (known: Record<string, PresenceStatus>) => void;
+  clearPresence: () => void;
+  set: (p: Partial<Pick<LiveState, 'latencyMs' | 'connected' | 'everConnected' | 'replyTo'>>) => void;
 }
 
 export const useLive = create<LiveState>((set) => ({
@@ -22,8 +26,8 @@ export const useLive = create<LiveState>((set) => ({
   presence: {},
   latencyMs: null,
   connected: false,
+  everConnected: false,
   replyTo: null,
-  mobileSidebar: false,
 
   setTyping: (channelId, userId, name) =>
     set((s) => ({
@@ -37,5 +41,7 @@ export const useLive = create<LiveState>((set) => ({
       return { typing: { ...s.typing, [channelId]: rest } };
     }),
   setPresence: (userId, status) => set((s) => ({ presence: { ...s.presence, [userId]: status } })),
+  seedPresence: (known) => set((s) => ({ presence: { ...known, ...s.presence } })),
+  clearPresence: () => set({ presence: {} }),
   set: (p) => set(p),
 }));

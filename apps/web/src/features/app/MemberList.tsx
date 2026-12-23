@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { Avatar } from '../../components/Avatar';
+import { Icon } from '../../components/Icon';
 import { api } from '../../lib/api';
 import { displayName } from '../../lib/format';
 import { queryClient, qk } from '../../lib/queryClient';
@@ -15,7 +16,7 @@ import { openDm } from './dms/NewDmModal';
 type Row = { kind: 'header'; label: string } | { kind: 'member'; m: MemberDto; color?: string };
 
 /** Lista virtualizada: miles de miembros con ~30 nodos en el DOM. */
-export default function MemberList({ serverId }: { serverId: string }) {
+export default function MemberList({ serverId, onClose }: { serverId: string; onClose?: () => void }) {
   const presence = useLive((s) => s.presence);
   const { data } = useQuery({
     queryKey: qk.members(serverId),
@@ -57,13 +58,14 @@ export default function MemberList({ serverId }: { serverId: string }) {
   }, [data, presence, server?.roles]);
 
   return (
-    <aside className="hidden w-60 shrink-0 bg-surface-1 lg:block" aria-label="Miembros">
+    <aside className="members-panel" data-drawer={!!onClose || undefined} aria-label="Miembros">
+      {onClose && <div className="panel-bar"><h2>Miembros</h2><button className="icon-button" aria-label="Cerrar miembros" onClick={onClose}><Icon name="close" /></button></div>}
       <Virtuoso
         data={rows}
-        className="h-full"
+        className="min-h-0 flex-1"
         itemContent={(_, row) =>
           row.kind === 'header' ? (
-            <h3 className="px-4 pt-5 pb-1 text-xs font-bold tracking-wide text-fg-subtle uppercase">{row.label}</h3>
+            <h3 className="eyebrow px-4 pt-5 pb-1">{row.label}</h3>
           ) : (
             <MemberRow m={row.m} color={row.color} status={presence[row.m.user.id] ?? row.m.presence} />
           )
@@ -90,10 +92,11 @@ function MemberRow({ m, status, color }: { m: MemberDto; status: MemberDto['pres
       onClick={() => void message()}
       disabled={isMe}
       title={isMe ? undefined : `Enviar mensaje a ${m.nickname ?? displayName(m.user)}`}
-      className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded px-2 py-1.5 text-left hover:bg-surface-3/60 disabled:cursor-default ${status === 'OFFLINE' ? 'opacity-40' : ''}`}
+      className="member-row"
+      data-offline={status === 'OFFLINE' || undefined}
     >
       <Avatar user={m.user} size={32} presence={status} />
-      <span className="truncate text-sm font-medium" style={{ color }}>
+      <span className="truncate text-sm font-medium" style={color ? { color: `color-mix(in srgb, ${color} 72%, var(--fg))` } : undefined}>
         {m.nickname ?? displayName(m.user)}
       </span>
     </button>

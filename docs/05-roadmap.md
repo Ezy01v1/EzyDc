@@ -2,6 +2,8 @@
 
 Cada fase se puede desplegar sola. El esquema de BD ya contempla todas, así que ninguna obliga a rediseñar.
 
+Estado al 22/11/2026: fases 1–3d implementadas, incluidos los pendientes de código de seguridad, sesiones, amigos, grupos, menciones, archivos y permisos. Hilos con panel lateral, permisos heredados, no leídos y autoarchivo a las 24 h. Consultar [pendientes](../pendientes.md) para las tareas operativas y [validación](08-validacion.md) antes de actualizar producción.
+
 ## Fase 1 — MVP ✅ (este repositorio)
 **Qué:** cuentas (registro/login, JWT + refresh rotativo en cookies httpOnly, CSRF), perfil básico, servidores, invitaciones, categorías y canales de texto/voz/anuncios con drag & drop, mensajes en tiempo real (enviar optimista, editar, borrar, responder, markdown seguro), "escribiendo…", presencia en línea/desconectado, lista de miembros virtualizada, métricas.
 **Por qué primero:** es el camino crítico; todo lo demás cuelga de servidor → canal → mensaje, y fija las piezas transversales (permisos, caché, salas de socket).

@@ -6,6 +6,9 @@
     "node": ">=20.12"
   },
   "scripts": {
+    "test:e2e": "pnpm --filter @ezydc/api exec node tests/e2e.cjs",
+    "test:redis": "pnpm --filter @ezydc/shared build && pnpm --filter @ezydc/api exec tsc && pnpm --filter @ezydc/api exec node --test tests/redis.integration.cjs",
+    "test": "pnpm --filter @ezydc/shared build && pnpm --filter @ezydc/api exec tsc && node --test packages/shared/tests/*.test.cjs apps/api/tests/*.test.cjs",
     "predev": "pnpm --filter @ezydc/shared build",
     "dev": "pnpm -r --parallel --stream dev",
     "build": "pnpm --filter @ezydc/shared build && pnpm --filter @ezydc/api build && pnpm --filter @ezydc/web build",

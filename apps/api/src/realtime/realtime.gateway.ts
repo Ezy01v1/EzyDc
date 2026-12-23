@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, type OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -17,49 +17,62 @@ import {
   type ServerToClientEvents,
 } from '@ezydc/shared';
 import type { Server, Socket } from 'socket.io';
-import { CacheService } from '../core/cache.service';
 import { PermissionsService } from '../core/permissions.service';
 import { PrismaService } from '../core/prisma.service';
 import { RealtimeService, room } from '../core/realtime.service';
 import { MetricsService } from '../metrics/metrics.service';
-import { presenceKey } from '../servers/servers.service';
+import { PresenceService } from '../core/presence.service';
 
 interface SocketData {
   userId: string;
+  sessionId: string;
   username: string;
   serverIds: string[];
   status: PresenceStatus;
   lastTyping: number;
+  subscriptions: Partial<Record<'main' | 'thread', string>>;
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvents = Record<string, (...args: any[]) => void>;
 type AppSocket = Socket<AnyEvents, AnyEvents, AnyEvents, SocketData>;
 
-const PRESENCE_TTL = 24 * 3600;
 const TYPING_THROTTLE_MS = 3_000;
 
 @WebSocketGateway()
-export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly log = new Logger(RealtimeGateway.name);
+
+  private timer?: ReturnType<typeof setInterval>;
+  private readonly connected = new Map<string, AppSocket>();
+
+  onModuleDestroy() { clearInterval(this.timer); }
 
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
     private readonly perms: PermissionsService,
     private readonly realtime: RealtimeService,
-    private readonly cache: CacheService,
+    private readonly presence: PresenceService,
     private readonly metrics: MetricsService,
   ) {}
 
   afterInit(server: Server): void {
     this.realtime.server = server;
+    this.timer = setInterval(() => {
+      void Promise.all([...this.connected.values()].map((s) => this.presence.update(s.data.userId, s.id))).catch((e) => this.log.warn(e));
+    }, 30_000);
+    this.timer.unref();
     // Autenticación en el handshake con el token efímero (audiencia "ws").
-    server.use((socket, next) => {
+    server.use(async (socket, next) => {
       const token: unknown = socket.handshake.auth?.token;
       if (typeof token !== 'string') return next(new Error('unauthorized'));
       try {
-        const payload = this.jwt.verify<{ sub: string }>(token, { audience: 'ws' });
+        const payload = this.jwt.verify<{ sub: string; sid: string }>(token, { audience: 'ws' });
+        if (!payload.sid) return next(new Error('unauthorized'));
+        const session = await this.prisma.session.findUnique({ where: { id: payload.sid } });
+        if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) return next(new Error('unauthorized'));
         (socket.data as Partial<SocketData>).userId = payload.sub;
+        (socket.data as Partial<SocketData>).sessionId = payload.sid;
         next();
       } catch {
         next(new Error('unauthorized'));
@@ -81,11 +94,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       socket.data.serverIds = memberships.map((m) => m.serverId);
       socket.data.status = user.status === 'INVISIBLE' ? 'OFFLINE' : user.status;
       socket.data.lastTyping = 0;
-      await socket.join([room.user(userId), ...socket.data.serverIds.map(room.server)]);
+      socket.data.subscriptions = {};
+      await socket.join([room.user(userId), `session:${socket.data.sessionId}`, ...socket.data.serverIds.map(room.server)]);
 
       // Presencia: contador de conexiones (varias pestañas/dispositivos). 0→1 = en línea.
-      const n = await this.cache.incr(presenceKey(userId), 1, PRESENCE_TTL);
-      if (n === 1 && socket.data.status !== 'OFFLINE') this.broadcastPresence(socket, socket.data.status);
+      const n = await this.presence.update(userId, socket.id);
+      this.connected.set(socket.id, socket);
+      if (!socket.connected) { this.connected.delete(socket.id); await this.presence.update(userId, socket.id, true); return; }
+      if (n === 1 && socket.data.status !== 'OFFLINE') await this.broadcastPresence(socket, socket.data.status);
     } catch (e) {
       this.log.error(e);
       socket.disconnect(true);
@@ -94,12 +110,12 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
 
   async handleDisconnect(socket: AppSocket): Promise<void> {
     this.metrics.wsConnections--;
+    this.connected.delete(socket.id);
     const { userId } = socket.data;
     if (!userId || !socket.data.serverIds) return;
-    const n = await this.cache.incr(presenceKey(userId), -1, PRESENCE_TTL);
+    const n = await this.presence.update(userId, socket.id, true);
     if (n <= 0) {
-      await this.cache.del(presenceKey(userId));
-      this.broadcastPresence(socket, 'OFFLINE');
+      await this.broadcastPresence(socket, 'OFFLINE');
     }
   }
 
@@ -115,7 +131,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     } catch {
       return { ok: false };
     }
-    for (const r of socket.rooms) if (r.startsWith('ch:') && r !== room.channel(channelId)) await socket.leave(r);
+    const slot = parsed.data.slot ?? 'main';
+    const previous = socket.data.subscriptions?.[slot];
+    socket.data.subscriptions ??= {};
+    socket.data.subscriptions[slot] = channelId;
+    if (previous && previous !== channelId && !Object.values(socket.data.subscriptions).includes(previous)) await socket.leave(room.channel(previous));
     await socket.join(room.channel(channelId));
     return { ok: true };
   }
@@ -123,7 +143,10 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   @SubscribeMessage('channel:unsubscribe')
   async unsubscribe(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown): Promise<void> {
     const parsed = ChannelSubscribeInput.safeParse(body);
-    if (parsed.success) await socket.leave(room.channel(parsed.data.channelId));
+    if (parsed.success) {
+      if (socket.data.subscriptions) for (const slot of ['main', 'thread'] as const) if (socket.data.subscriptions[slot] === parsed.data.channelId) delete socket.data.subscriptions[slot];
+      await socket.leave(room.channel(parsed.data.channelId));
+    }
   }
 
   /** "Está escribiendo…": limitado a 1 evento / 3 s por socket y solo en el canal suscrito. */
@@ -149,8 +172,9 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     return { t: Date.now() };
   }
 
-  private broadcastPresence(socket: AppSocket, status: PresenceStatus): void {
-    const rooms = socket.data.serverIds.map(room.server);
+  private async broadcastPresence(socket: AppSocket, status: PresenceStatus): Promise<void> {
+    const memberships = await this.prisma.member.findMany({ where: { userId: socket.data.userId }, select: { serverId: true } });
+    const rooms = memberships.map((m) => room.server(m.serverId));
     if (rooms.length) {
       this.realtime.server?.to(rooms).emit('PRESENCE_UPDATE', { userId: socket.data.userId, status });
     }

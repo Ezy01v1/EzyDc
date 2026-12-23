@@ -56,6 +56,8 @@ export function toChannelDto(c: Channel): ChannelDto {
     position: c.position,
     slowmodeSeconds: c.slowmodeSeconds,
     lastMessageId: c.lastMessageId,
+    archived: c.archived,
+    starterMessageId: c.starterMessageId,
   };
 }
 

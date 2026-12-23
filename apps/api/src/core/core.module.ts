@@ -4,6 +4,7 @@ import { CacheService } from './cache.service';
 import { PermissionsService } from './permissions.service';
 import { PrismaService } from './prisma.service';
 import { RealtimeService } from './realtime.service';
+import { PresenceService } from './presence.service';
 
 /** Servicios transversales disponibles en toda la app. */
 @Global()
@@ -14,7 +15,8 @@ import { RealtimeService } from './realtime.service';
     CacheService,
     PermissionsService,
     RealtimeService,
+    PresenceService,
   ],
-  exports: [APP_CONFIG, PrismaService, CacheService, PermissionsService, RealtimeService],
+  exports: [APP_CONFIG, PrismaService, CacheService, PermissionsService, RealtimeService, PresenceService],
 })
 export class CoreModule {}

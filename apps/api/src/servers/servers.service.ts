@@ -1,3 +1,4 @@
+import { PresenceService } from '../core/presence.service';
 import { BadRequestException, ForbiddenException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   computeChannelPermissions,
@@ -32,6 +33,7 @@ export class ServersService {
     private readonly perms: PermissionsService,
     private readonly realtime: RealtimeService,
     private readonly cache: CacheService,
+    private readonly presence: PresenceService,
   ) {}
 
   /**
@@ -48,8 +50,8 @@ export class ServersService {
           iconUrl: true,
           ownerId: true,
           channels: {
-            where: { type: { in: ['TEXT', 'ANNOUNCEMENT'] }, lastMessageId: { not: null } },
-            select: { id: true, lastMessageId: true, overwrites: true },
+            where: { type: { in: ['TEXT', 'ANNOUNCEMENT', 'THREAD'] }, lastMessageId: { not: null } },
+            select: { id: true, type: true, lastMessageId: true, overwrites: true, parent: { select: { overwrites: true } } },
           },
         },
         orderBy: { createdAt: 'asc' },
@@ -67,7 +69,8 @@ export class ServersService {
         let mentions = 0;
         for (const c of channels) {
           if (!base) break;
-          const p = computeChannelPermissions({ base: base.perms, serverId: s.id, userId, roleIds: base.roleIds, overwrites: c.overwrites });
+          if (c.type === 'THREAD' && !c.parent) continue;
+          const p = computeChannelPermissions({ base: base.perms, serverId: s.id, userId, roleIds: base.roleIds, overwrites: c.type === 'THREAD' ? c.parent!.overwrites : c.overwrites });
           if (!hasPermission(p, Permission.VIEW_CHANNEL)) continue;
           const r = read.get(c.id);
           mentions += r?.mentionCount ?? 0;
@@ -171,7 +174,7 @@ export class ServersService {
         roles: { select: { roleId: true } },
       },
     });
-    const conns = await this.cache.mget<number>(rows.map((r) => presenceKey(r.user.id)));
+    const conns = await this.presence.counts(rows.map((r) => r.user.id));
     const items = rows.map((r, i): MemberDto => {
       const { status, ...user } = r.user;
       const online = (conns[i] ?? 0) > 0 && status !== 'INVISIBLE';

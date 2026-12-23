@@ -4,6 +4,7 @@ import { Public } from '../auth/decorators';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { StorageService } from './storage.service';
 import { UploadsService } from './uploads.service';
+import { CleanupService } from './cleanup.service';
 
 @Controller('config')
 class PublicConfigController {
@@ -27,7 +28,7 @@ class PublicConfigController {
 @Global()
 @Module({
   controllers: [PublicConfigController],
-  providers: [StorageService, UploadsService],
+  providers: [StorageService, UploadsService, CleanupService],
   exports: [StorageService, UploadsService],
 })
 export class StorageModule {}

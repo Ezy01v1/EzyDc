@@ -19,4 +19,9 @@ export const qk = {
   messages: (channelId: string) => ['messages', channelId] as const,
   readStates: ['readStates'] as const,
   dms: ['dms'] as const,
+  inbox: ['inbox'] as const,
+  mentions: ['recent-mentions'] as const,
+  overview: (serverId: string) => ['overview', serverId] as const,
+  rooms: ['voice-rooms'] as const,
+  relationships: ['relationships'] as const,
 };

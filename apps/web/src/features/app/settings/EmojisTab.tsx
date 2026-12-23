@@ -4,6 +4,11 @@ import { useRef, useState } from 'react';
 import { api } from '../../../lib/api';
 import { emojisKey } from '../../../lib/emoji';
 import { putToR2 } from '../../../lib/upload';
+import { Icon } from '../../../components/Icon';
+import { EmptyState } from '../../../components/States';
+import { confirmAction, errorText, toast } from '../../../stores/ui';
+import { FieldError } from '../modals/AddServerModal';
+import { SettingsHeader } from './SettingsShell';
 
 /** Reduce a 128×128 máx. (los emojis se ven a 22–48 px). GIF se deja intacto para no perder la animación. */
 async function shrink(file: File): Promise<File> {
@@ -74,8 +79,8 @@ export function EmojisTab({ server }: { server: ServerDetail }) {
   }
 
   async function remove(e: EmojiDto) {
-    if (!window.confirm(`¿Eliminar :${e.name}:?`)) return;
-    await api(`/servers/${server.id}/emojis/${e.id}`, { method: 'DELETE' }).catch(() => {});
+    if (!(await confirmAction({ title: 'Eliminar emoji', body: `Los mensajes que usen :${e.name}: dejarán de mostrarlo.`, action: 'Eliminar' }))) return;
+    try { await api(`/servers/${server.id}/emojis/${e.id}`, { method: 'DELETE' }); } catch (err) { toast(errorText(err), 'error'); }
     refresh();
   }
 
@@ -83,13 +88,11 @@ export function EmojisTab({ server }: { server: ServerDetail }) {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-bold">Emojis</h1>
-      <p className="mb-4 text-sm text-fg-muted">
-        Úsalos escribiendo <code>:nombre:</code> o desde el selector. PNG, GIF o WebP · máx. 256 KB · {emojis.length}/{MAX_EMOJIS_PER_SERVER}.
-      </p>
-      <button className="btn-primary mb-4" disabled={busy || full} onClick={() => input.current?.click()}>
-        {busy ? 'Subiendo…' : full ? 'Límite alcanzado' : 'Subir emoji'}
-      </button>
+      <SettingsHeader title="Emojis">Úsalos escribiendo :nombre: o desde el selector.</SettingsHeader>
+      <div className="card mb-4 flex flex-wrap items-center justify-between gap-3">
+        <span><strong>{emojis.length} de {MAX_EMOJIS_PER_SERVER} usados</strong> <small>· PNG, GIF, WebP o JPG, máximo 256 KB</small></span>
+        <button className="btn-primary" disabled={busy || full} onClick={() => input.current?.click()}><Icon name="upload" size={18} />{busy ? 'Subiendo…' : full ? 'Límite alcanzado' : 'Subir emoji'}</button>
+      </div>
       <input
         ref={input}
         type="file"
@@ -101,27 +104,23 @@ export function EmojisTab({ server }: { server: ServerDetail }) {
           if (f) void upload(f);
         }}
       />
-      {error && <p className="mb-4 rounded bg-danger/15 px-3 py-2 text-sm text-danger">{error}</p>}
+      {error && <FieldError>{error}</FieldError>}
       {emojis.length === 0 ? (
-        <p className="text-sm text-fg-subtle">Este servidor aún no tiene emojis propios.</p>
+        <EmptyState icon="mood" title="Aún no hay emojis propios">Sube el primero para darle personalidad a la comunidad.</EmptyState>
       ) : (
-        <ul className="divide-y divide-surface-3">
+        <ul className="emoji-grid">
           {emojis.map((e) => (
-            <li key={e.id} className="flex items-center gap-3 py-2">
+            <li key={e.id} className="card">
               <img src={e.url} alt={e.name} className="h-8 w-8 object-contain" />
-              <span className="text-fg-subtle">:</span>
               <input
-                className="input max-w-56 py-1 text-sm"
+                className="input"
                 defaultValue={e.name}
                 maxLength={32}
                 aria-label={`Nombre de ${e.name}`}
                 onBlur={(ev) => void rename(e, ev.target.value.trim())}
                 onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()}
               />
-              <span className="text-fg-subtle">:</span>
-              <button className="ml-auto text-sm text-danger hover:underline" onClick={() => void remove(e)}>
-                Eliminar
-              </button>
+              <button className="icon-button text-danger" aria-label={`Eliminar ${e.name}`} title="Eliminar" onClick={() => void remove(e)}><Icon name="delete" /></button>
             </li>
           ))}
         </ul>

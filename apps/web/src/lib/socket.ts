@@ -8,6 +8,7 @@ const WS_URL = import.meta.env.VITE_WS_URL || undefined; // undefined = mismo or
 
 let socket: AppSocket | null = null;
 let currentChannel: string | null = null;
+const subscriptions = new Map<'main' | 'thread', string>();
 
 /** Conexión única y perezosa. Reconexión con backoff exponencial + jitter (1 s → 15 s). */
 export function getSocket(): AppSocket {
@@ -26,24 +27,30 @@ export function getSocket(): AppSocket {
     },
   });
   socket.on('connect', () => {
-    if (currentChannel) socket?.emit('channel:subscribe', { channelId: currentChannel }, () => {});
+    for (const [slot, channelId] of subscriptions) socket?.emit('channel:subscribe', { channelId, slot }, () => {});
   });
   return socket;
 }
 
 /** Solo el canal visible recibe payloads completos. */
-export function subscribeChannel(channelId: string | null): void {
-  currentChannel = channelId;
-  const s = getSocket();
-  if (channelId && s.connected) s.emit('channel:subscribe', { channelId }, () => {});
+export function subscribeChannel(channelId: string | null, slot: 'main' | 'thread' = 'main'): void {
+  const previous = subscriptions.get(slot);
+  if (slot === 'main') currentChannel = channelId;
+  if (channelId) subscriptions.set(slot, channelId); else subscriptions.delete(slot);
+  const s = channelId ? getSocket() : socket;
+  if (!s) return;
+  if (previous && previous !== channelId && ![...subscriptions.values()].includes(previous) && s.connected) s.emit('channel:unsubscribe', { channelId: previous });
+  if (channelId && s.connected) s.emit('channel:subscribe', { channelId, slot }, () => {});
 }
 
 export function getCurrentChannel(): string | null {
   return currentChannel;
 }
+export const getVisibleChannels = () => [...new Set(subscriptions.values())];
 
 export function disconnectSocket(): void {
   socket?.disconnect();
   socket = null;
   currentChannel = null;
+  subscriptions.clear();
 }

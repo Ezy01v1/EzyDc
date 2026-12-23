@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ezydc_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ezydc_test
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/ezydc_test
+      E2E_DATABASE_HOST: 127.0.0.1
+      E2E_API_URL: http://localhost:3100/api
+      JWT_ACCESS_SECRET: ci-test-secret-at-least-thirty-two-characters
+      NODE_ENV: test
+      PORT: 3100
+      REDIS_URL: redis://127.0.0.1:6379
+      REDIS_TEST_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:redis
+      - run: pnpm build
+      - run: pnpm db:deploy
+      - name: Integration tests
+        run: |
+          node apps/api/dist/main.js > /tmp/ezydc-api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://localhost:3100/api/health; then break; fi
+            sleep 1
+          done
+          pnpm test:e2e || { cat /tmp/ezydc-api.log; exit 1; }

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, Permission, type ReactionDto } from '@ezydc/shared';
+import { hasPermission, Permission, type ReactionDto, type PageQuery } from '@ezydc/shared';
+import { userPublicSelect } from '../common/mappers';
 import { Prisma } from '@prisma/client';
 import { PermissionsService } from '../core/permissions.service';
 import { PrismaService } from '../core/prisma.service';
@@ -98,6 +99,13 @@ export class ReactionsService {
     await this.assertMessage(channelId, messageId);
     const { count } = await this.prisma.reaction.deleteMany({ where: { messageId, userId, emoji } });
     if (count) this.realtime.emit(room.channel(channelId), 'MESSAGE_REACTION_REMOVE', { channelId, messageId, userId, emoji });
+  }
+
+  async users(channelId: string, messageId: string, userId: string, emoji: string, q: PageQuery) {
+    await this.perms.assertChannel(channelId, userId, Permission.READ_MESSAGE_HISTORY);
+    await this.assertMessage(channelId, messageId);
+    const rows = await this.prisma.reaction.findMany({ where: { messageId, emoji, ...(q.after ? { userId: { gt: q.after } } : {}) }, orderBy: { userId: 'asc' }, take: q.limit, select: { user: { select: userPublicSelect } } });
+    return { items: rows.map((r) => r.user), next: rows.length === q.limit ? rows[rows.length - 1]?.user.id : null };
   }
 
   private async assertMessage(channelId: string, messageId: string): Promise<void> {

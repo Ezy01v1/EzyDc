@@ -1,7 +1,5 @@
+import { Logo } from './Logo';
+
 export function Splash() {
-  return (
-    <div className="grid h-dvh place-items-center bg-surface-1">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-surface-3 border-t-accent" aria-label="Cargando" />
-    </div>
-  );
+  return <div className="splash" role="status" aria-label="Cargando ezyDC"><Logo size={56} wordmark={false} /></div>;
 }

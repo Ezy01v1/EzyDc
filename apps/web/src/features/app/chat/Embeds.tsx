@@ -1,21 +1,22 @@
 import type { EmbedDto } from '@ezydc/shared';
+import { apiUrl } from '../../../lib/api';
 
 /** Tarjetas de vista previa de enlaces (generadas en el servidor; aquí solo se pintan). */
-export function Embeds({ items }: { items: EmbedDto[] }) {
+export function Embeds({ items, messageId }: { items: EmbedDto[]; messageId: string }) {
   if (!items.length) return null;
   return (
     <div className="mt-1 flex flex-col items-start gap-1.5">
-      {items.map((e) =>
+      {items.map((e, index) =>
         !e.title && !e.description && e.image ? (
           // Enlace directo a una imagen: solo la imagen.
           <a key={e.url} href={e.url} target="_blank" rel="noopener noreferrer nofollow" className="block overflow-hidden rounded-md">
-            <img src={e.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-[300px] max-w-[min(400px,100%)] object-contain" />
+            <img src={apiUrl(`/previews/images/${messageId}/${index}`)} crossOrigin="use-credentials" alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-[300px] max-w-[min(400px,100%)] object-contain" />
           </a>
         ) : (
           <article
             key={e.url}
-            className="grid w-full max-w-[432px] gap-1 rounded-md border-l-4 bg-surface-1 p-3"
-            style={{ borderLeftColor: e.color ?? 'var(--surface-3, #3f3f46)' }}
+            className="embed-card"
+            style={{ borderLeftColor: e.color ?? 'var(--line)' }}
           >
             {e.siteName && <div className="truncate text-xs text-fg-subtle">{e.siteName}</div>}
             {e.title && (
@@ -26,7 +27,8 @@ export function Embeds({ items }: { items: EmbedDto[] }) {
             {e.description && <p className="line-clamp-3 text-sm text-fg-muted">{e.description}</p>}
             {e.image && (
               <img
-                src={e.image}
+                src={apiUrl(`/previews/images/${messageId}/${index}`)}
+                crossOrigin="use-credentials"
                 alt=""
                 loading="lazy"
                 referrerPolicy="no-referrer"

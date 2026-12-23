@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { IS_PUBLIC } from './decorators';
+import { PrismaService } from '../core/prisma.service';
 
 /** Guard global: valida el access JWT (cookie httpOnly o Authorization: Bearer). */
 @Injectable()
@@ -10,9 +11,10 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly jwt: JwtService,
+    private readonly prisma: PrismaService,
   ) {}
 
-  canActivate(ctx: ExecutionContext): boolean {
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (ctx.getType() !== 'http') return true; // el gateway autentica en el handshake
 
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
@@ -25,8 +27,11 @@ export class AuthGuard implements CanActivate {
 
     if (token) {
       try {
-        const payload = this.jwt.verify<{ sub: string }>(token, { audience: 'api' });
-        req.user = { id: payload.sub };
+        const payload = this.jwt.verify<{ sub: string; sid: string }>(token, { audience: 'api' });
+        if (!payload.sid) throw new UnauthorizedException();
+        const session = await this.prisma.session.findUnique({ where: { id: payload.sid } });
+        if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) throw new UnauthorizedException();
+        req.user = { id: payload.sub, sessionId: payload.sid };
         return true;
       } catch {
         /* expirado o inválido */

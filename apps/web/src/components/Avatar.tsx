@@ -1,49 +1,26 @@
 import type { PresenceStatus, UserPublic } from '@ezydc/shared';
-import { colorFor, displayName, initials } from '../lib/format';
+import { displayName, initials } from '../lib/format';
 
-const PRESENCE_COLOR: Record<PresenceStatus, string> = {
-  ONLINE: 'bg-ok',
-  IDLE: 'bg-warn',
-  DND: 'bg-danger',
-  OFFLINE: 'bg-fg-subtle',
-};
+export const PRESENCE_LABEL: Record<PresenceStatus, string> = { ONLINE: 'En línea', IDLE: 'Ausente', DND: 'No molestar', OFFLINE: 'Desconectado' };
 
-export function Avatar({
-  user,
-  size = 40,
-  presence,
-}: {
-  user: UserPublic | null;
-  size?: number;
-  presence?: PresenceStatus;
-}) {
-  const name = displayName(user);
+export function Avatar({ user, size = 40, presence }: { user: UserPublic | null; size?: number; presence?: PresenceStatus }) {
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <span className="avatar" style={{ width: size, height: size, borderRadius: Math.max(6, Math.round(size * 0.22)) }}>
       {user?.avatarUrl ? (
-        <img
-          src={user.avatarUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          width={size}
-          height={size}
-          className="h-full w-full rounded-full object-cover"
-        />
+        <img src={user.avatarUrl} alt="" loading="lazy" decoding="async" width={size} height={size} />
       ) : (
-        <div
-          className="grid h-full w-full place-items-center rounded-full font-semibold text-white select-none"
-          style={{ background: user ? colorFor(user.id) : '#555', fontSize: size * 0.38 }}
-        >
-          {initials(name)}
-        </div>
+        <span className="avatar-initials" style={{ fontSize: Math.max(9, size * 0.36) }}>{initials(displayName(user)) || '?'}</span>
       )}
-      {presence && (
-        <span
-          className={`absolute -right-0.5 -bottom-0.5 rounded-full border-[3px] border-surface-1 ${PRESENCE_COLOR[presence]}`}
-          style={{ width: size * 0.38, height: size * 0.38 }}
-        />
-      )}
-    </div>
+      {presence && <span className="presence-dot" data-presence={presence} style={{ width: Math.max(9, size * 0.27), height: Math.max(9, size * 0.27) }} />}
+    </span>
+  );
+}
+
+/** Icono de comunidad o iniciales. */
+export function SpaceIcon({ name, iconUrl, size = 40 }: { name: string; iconUrl: string | null; size?: number }) {
+  return (
+    <span className="space-icon" style={{ width: size, height: size, fontSize: size * 0.38 }}>
+      {iconUrl ? <img src={iconUrl} alt="" loading="lazy" /> : initials(name)}
+    </span>
   );
 }

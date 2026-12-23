@@ -1,9 +1,12 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   type AuthResponse,
   type BackupCodes,
   CodeInput,
+  ChangePasswordInput,
+  EnableTwoFactorInput,
+  IdParam,
   DisableTwoFactorInput,
   LoginInput,
   type LoginResponse,
@@ -87,8 +90,10 @@ export class AuthController {
   @Throttle(STRICT)
   @HttpCode(200)
   @Post('2fa/enable')
-  enableTwoFactor(@CurrentUser() userId: string, @Body(new ZodPipe(CodeInput)) body: CodeInput): Promise<BackupCodes> {
-    return this.twoFactor.enable(userId, body.code);
+  async enableTwoFactor(@CurrentUser() userId: string, @Req() req: Request, @Body(new ZodPipe(EnableTwoFactorInput)) body: EnableTwoFactorInput): Promise<BackupCodes> {
+    const codes = await this.twoFactor.enable(userId, body.code);
+    if (body.revokeOtherSessions) await this.auth.revokeSessions(userId, req.user!.sessionId);
+    return codes;
   }
 
   @Throttle(STRICT)
@@ -135,8 +140,28 @@ export class AuthController {
   }
 
   @Get('socket-token')
-  socketToken(@CurrentUser() userId: string): { token: string } {
-    return { token: this.auth.signSocketToken(userId) };
+  socketToken(@CurrentUser() userId: string, @Req() req: Request): { token: string } {
+    return { token: this.auth.signSocketToken(userId, req.user!.sessionId) };
+  }
+
+  @Get('sessions')
+  sessions(@CurrentUser() userId: string, @Req() req: Request) { return this.auth.sessions(userId, req.user!.sessionId); }
+
+  @Delete('sessions/:id')
+  @HttpCode(204)
+  revokeSession(@CurrentUser() userId: string, @Req() req: Request, @Param('id', new ZodPipe(IdParam)) id: string) { return this.auth.revokeSessions(userId, req.user!.sessionId, id); }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(204)
+  revokeOthers(@CurrentUser() userId: string, @Req() req: Request) { return this.auth.revokeSessions(userId, req.user!.sessionId); }
+
+  @Post('password')
+  @Throttle(STRICT)
+  @HttpCode(204)
+  async password(@CurrentUser() userId: string, @Req() req: Request, @Body(new ZodPipe(ChangePasswordInput)) body: ChangePasswordInput) {
+    const user = await this.users.getSelf(userId);
+    if (user.totpEnabled) await this.twoFactor.assertCode(userId, body.code ?? '');
+    await this.auth.changePassword(userId, body.password, body.newPassword, req.user!.sessionId);
   }
 
   private base(): CookieOptions {

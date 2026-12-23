@@ -2,6 +2,9 @@ node_modules
 dist
 .env
 .env.local
+.env.e2e
+.ui-fixture.json
+artifacts/verification/
 *.log
 .DS_Store
 coverage

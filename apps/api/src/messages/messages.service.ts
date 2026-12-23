@@ -40,7 +40,9 @@ export class MessagesService {
 
   /** Paso 1 de un adjunto: URLs firmadas para subir directo a R2 (paso 2: el navegador sube; paso 3: create()). */
   async requestUploads(channelId: string, userId: string, input: RequestUploadsInput): Promise<UploadTicket[]> {
-    await this.perms.assertChannel(channelId, userId, Permission.SEND_MESSAGES, Permission.ATTACH_FILES);
+    const { meta } = await this.perms.channelPermissions(channelId, userId);
+    await this.perms.assertChannel(channelId, userId, meta.type === 'THREAD' ? Permission.SEND_MESSAGES_IN_THREADS : Permission.SEND_MESSAGES, Permission.ATTACH_FILES);
+    if (meta.archived) throw new BadRequestException('El hilo está archivado');
     return Promise.all(
       input.files.map((f) => this.uploads.issue(userId, `ch:${channelId}`, (id) => `att/${channelId}/${id}/${safeFilename(f.filename)}`, f)),
     );
@@ -81,8 +83,16 @@ export class MessagesService {
   async create(channelId: string, userId: string, input: CreateMessageInput): Promise<MessageDto> {
     const { perms, meta } = await this.perms.channelPermissions(channelId, userId);
     if (!hasPermission(perms, Permission.VIEW_CHANNEL)) throw new NotFoundException('Canal no encontrado');
-    if (!hasPermission(perms, Permission.SEND_MESSAGES)) throw new ForbiddenException('Permisos insuficientes');
+    if (!hasPermission(perms, meta.type === 'THREAD' ? Permission.SEND_MESSAGES_IN_THREADS : Permission.SEND_MESSAGES)) throw new ForbiddenException('Permisos insuficientes');
+    if (meta.archived) throw new BadRequestException('El hilo está archivado');
     if (!TEXT_TYPES.has(meta.type)) throw new BadRequestException('Este canal no admite mensajes');
+    if (meta.type === 'DM') {
+      const participants = await this.prisma.dmParticipant.findMany({ where: { channelId, userId: { not: userId } }, select: { userId: true } });
+      const ids = participants.map((p) => p.userId);
+      const blocked = await this.prisma.relationship.count({ where: { type: 'BLOCKED', OR: [{ userId, targetId: { in: ids } }, { targetId: userId, userId: { in: ids } }] } });
+      if (blocked) throw new ForbiddenException('No puedes enviar mensajes a esta conversación');
+    }
+    await this.validateEmojis(input.content, meta.serverId, userId, perms);
 
     let replyAuthorId: string | null = null;
     if (input.replyToId) {
@@ -109,6 +119,10 @@ export class MessagesService {
     const isDm = !meta.serverId;
 
     const msg = await this.prisma.$transaction(async (tx) => {
+      if (meta.type === 'THREAD') {
+        const rows = await tx.$queryRaw<{ archived: boolean }[]>`SELECT archived FROM channels WHERE id = ${channelId}::uuid FOR UPDATE`;
+        if (!rows.length || rows[0].archived) throw new BadRequestException('El hilo está archivado');
+      }
       const m = await tx.message.create({
         data: {
           channelId,
@@ -132,7 +146,7 @@ export class MessagesService {
         },
         include: messageInclude,
       });
-      await tx.channel.update({ where: { id: channelId }, data: { lastMessageId: m.id } });
+      await tx.channel.update({ where: { id: channelId }, data: { lastMessageId: m.id, ...(meta.type === 'THREAD' ? { threadLastActiveAt: new Date() } : {}) } });
       // Lo que escribes lo has leído: el autor no ve su propio mensaje como "no leído".
       await this.readStates.markRead(tx, userId, channelId, m.id);
       // Un DM cerrado reaparece en la lista de los destinatarios al recibir un mensaje.
@@ -168,7 +182,7 @@ export class MessagesService {
   private async sendPush(m: MessageDto, serverId: string | null, userIds: string[]): Promise<void> {
     const ch = await this.prisma.channel.findUnique({
       where: { id: m.channelId },
-      select: { name: true, type: true, server: { select: { name: true } } },
+      select: { name: true, type: true, parentId: true, server: { select: { name: true } } },
     });
     const author = m.author?.displayName ?? m.author?.username ?? 'Alguien';
     let body = m.content
@@ -190,7 +204,7 @@ export class MessagesService {
     this.push.notify(userIds, { channelId: m.channelId, serverId }, {
       title,
       body,
-      url: `/channels/${serverId ?? '@me'}/${m.channelId}`,
+      url: ch?.type === 'THREAD' && ch.parentId ? `/channels/${serverId}/${ch.parentId}?thread=${m.channelId}` : `/channels/${serverId ?? '@me'}/${m.channelId}`,
       tag: m.channelId,
       icon: m.author?.avatarUrl ?? undefined,
     });
@@ -205,6 +219,7 @@ export class MessagesService {
     });
     if (!existing) throw new NotFoundException('Mensaje no encontrado');
     if (existing.authorId !== userId) throw new ForbiddenException('Solo puedes editar tus mensajes');
+    await this.validateEmojis(input.content, meta.serverId, userId, perms);
 
     // Al editar se recalculan las menciones guardadas, pero NO se vuelve a notificar.
     const mentions = await this.mentions.resolve(meta, userId, perms, input.content);
@@ -225,6 +240,41 @@ export class MessagesService {
     this.realtime.emit(room.channel(channelId), 'MESSAGE_UPDATE', update);
     const own = await this.reactions.forMessages([m.id], userId);
     return { ...update, reactions: own.get(m.id) ?? [] };
+  }
+
+  private async validateEmojis(content: string, serverId: string | null, userId: string, perms: bigint): Promise<void> {
+    const ids = [...new Set([...content.matchAll(/<a?:\w+:([0-9a-f-]{36})>/gi)].map((m) => m[1]!))];
+    if (!ids.length) return;
+    const emojis = await this.prisma.emoji.findMany({ where: { id: { in: ids } }, select: { serverId: true } });
+    if (emojis.length !== ids.length) throw new BadRequestException('Emoji desconocido');
+    for (const source of new Set(emojis.map((e) => e.serverId))) {
+      if (source === serverId) continue;
+      if (serverId && !hasPermission(perms, Permission.USE_EXTERNAL_EMOJIS)) throw new ForbiddenException('No puedes usar emojis de otros servidores aquí');
+      if (!(await this.perms.getBase(source, userId))) throw new ForbiddenException('No tienes acceso a ese emoji');
+    }
+  }
+
+  async recentMentions(userId: string, q: MessageQuery) {
+    const roles = await this.prisma.memberRole.findMany({ where: { userId }, select: { roleId: true } });
+    const rows = await this.prisma.message.findMany({
+      where: {
+        ...(q.before ? { id: { lt: q.before } } : {}), authorId: { not: userId },
+        OR: [
+          { userMentions: { some: { userId } } },
+          { roleMentions: { some: { roleId: { in: roles.map((r) => r.roleId) } } } },
+          { mentionEveryone: true, channel: { server: { members: { some: { userId } } } } },
+          { replyTo: { authorId: userId } },
+        ],
+      }, orderBy: { id: 'desc' }, take: q.limit, include: { ...messageInclude, channel: { select: { serverId: true, name: true, type: true, parentId: true } } },
+    });
+    const items = [];
+    for (const m of rows) {
+      try {
+        await this.perms.assertChannel(m.channelId, userId, Permission.READ_MESSAGE_HISTORY);
+        items.push({ message: toMessageDto(m), serverId: m.channel.serverId, channelName: m.channel.name, parentId: m.channel.type === 'THREAD' ? m.channel.parentId : null });
+      } catch (e) { if (!(e instanceof NotFoundException) && !(e instanceof ForbiddenException)) throw e; }
+    }
+    return { items, next: rows.length === q.limit ? rows[rows.length - 1]?.id : null };
   }
 
   async remove(channelId: string, messageId: string, userId: string): Promise<void> {

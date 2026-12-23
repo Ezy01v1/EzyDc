@@ -1,0 +1,176 @@
+import type { Track } from 'livekit-client';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Avatar } from '../../../components/Avatar';
+import { Icon, type IconName } from '../../../components/Icon';
+import { Menu, MenuItem } from '../../../components/Menu';
+import { plural } from '../../../lib/format';
+import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
+import { openSettings } from '../../../stores/ui';
+import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
+import { type Call, type Tile, useCall } from './useCall';
+
+const canShareScreen = !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
+const gb = new Intl.NumberFormat('es', { maximumFractionDigits: 2 });
+
+export default function CallSession({ destination, compact }: { destination: CallDestination; compact: boolean }) {
+  const call = useCall(destination);
+  const leave = useCallStore((s) => s.leave);
+  const navigate = useNavigate();
+  return (
+    <>
+      <div ref={call.audioRef} hidden />
+      {compact ? <CallBar call={call} destination={destination} onLeave={leave} />
+        : <CallRoom call={call} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
+    </>
+  );
+}
+
+function Control({ icon, label, on, danger, ...rest }: { icon: IconName; label: string; on?: boolean; danger?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={`call-control ${danger ? 'call-leave' : ''}`} aria-pressed={on} title={label} {...rest}><Icon name={icon} size={20} /><span>{label}</span></button>
+  );
+}
+
+const statusText = (call: Call) =>
+  call.status === 'connecting' ? 'Conectando…' : call.status === 'reconnecting' ? 'Reconectando…' : call.status === 'disconnected' ? 'Sin conexión' : null;
+
+const micLabel = (call: Call) => (call.micOn ? 'Silenciar micrófono' : 'Activar micrófono');
+
+function MediaControls({ call }: { call: Call }) {
+  const ready = call.status === 'connected';
+  return (
+    <>
+      {call.canSpeak && <Control icon={call.micOn ? 'mic' : 'mic_off'} label="Micrófono" on={call.micOn} aria-label={micLabel(call)} disabled={!ready || call.busy} onClick={call.toggleMic} />}
+      {call.canStream && <Control icon={call.cameraOn ? 'videocam' : 'videocam_off'} label="Cámara" on={call.cameraOn} aria-label={call.cameraOn ? 'Apagar cámara' : 'Encender cámara'} disabled={!ready || call.busy} onClick={call.toggleCamera} />}
+      {call.canStream && canShareScreen && (
+        <span className="split-control">
+          <Control icon={call.screenOn ? 'stop_screen_share' : 'screen_share'} label={call.screenOn ? 'Dejar de compartir' : 'Compartir pantalla'} on={call.screenOn} disabled={!ready || call.busy} onClick={call.toggleScreen} />
+          <QualityMenu sharing={call.screenOn} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Calidad de la pantalla compartida, con el consumo a la vista. */
+function QualityMenu({ sharing }: { sharing: boolean }) {
+  const { settings, update } = useVoiceSettings();
+  return (
+    <Menu label="Calidad de la pantalla" icon="expand_more">
+      <p className="menu-label">Calidad · máximo por espectador</p>
+      {SCREEN_QUALITIES.map((q) => (
+        <MenuItem key={q.id} checked={settings.screen === q.id} onClick={() => update({ screen: q.id })}>
+          <span className="quality-item"><span>{q.label}{q.id === RECOMMENDED_QUALITY && <em>Recomendada</em>}</span><small>{gb.format(gbPerHour(q.bitrate))} GB/h</small></span>
+        </MenuItem>
+      ))}
+      {sharing && <p className="menu-note">Se aplicará cuando vuelvas a compartir.</p>}
+      <hr />
+      <MenuItem icon="settings" onClick={() => openSettings('voice')}>Ajustes de voz y vídeo</MenuItem>
+    </Menu>
+  );
+}
+
+function CallBar({ call, destination, onLeave }: { call: Call; destination: CallDestination; onLeave: () => void }) {
+  const path = roomPath(destination);
+  const status = statusText(call);
+  return (
+    <section className="call-bar" aria-label={`Llamada en ${destination.name}`} data-status={call.status}>
+      <Link to={path} className="call-info">
+        <span className="live-dot" />
+        <strong><span className="hide-sm">Voz · </span>{destination.name}</strong>
+        <span className="call-meta hide-sm">{plural(call.count, 'persona', 'personas')}</span>
+        <span className="call-talker" role="status">{status ?? (call.ptt && call.talking ? 'Hablas tú' : call.talkerName) ?? ''}</span>
+      </Link>
+      {call.error && <span className="call-error" role="alert">{call.error}</span>}
+      <div className="call-controls">
+        {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <MediaControls call={call} />}
+        {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
+        <Link to={path} className="call-control call-open"><Icon name="arrow_outward" size={20} /><span>Abrir sala</span></Link>
+        <Control icon="call_end" label="Salir" danger onClick={onLeave} />
+      </div>
+    </section>
+  );
+}
+
+function CallRoom({ call, destination, onLeave }: { call: Call; destination: CallDestination; onLeave: () => void }) {
+  const [focused, setFocused] = useState<string | null>(null);
+  const settings = useVoiceSettings((s) => s.settings);
+  // Lo elegido a mano manda; si no, la primera pantalla compartida.
+  const main = call.tiles.find((t) => t.key === focused) ?? call.tiles.find((t) => t.screen);
+  const rest = call.tiles.filter((t) => t !== main);
+  const status = statusText(call);
+
+  return (
+    <main className="call-room" aria-label={`Sala ${destination.name}`}>
+      <header className="call-head">
+        <Link to={`/channels/${destination.serverId}`} className="back-link"><Icon name="arrow_back" size={18} />Volver a {destination.serverName}</Link>
+        <div><h1>{destination.name}<span className="hide-sm"> · {destination.serverName}</span></h1>
+          {status ? <span className="tag" role="status"><Icon name="sync" size={14} className={call.status === 'disconnected' ? '' : 'spin'} />{status}</span> : <span className="tag tag-accent"><Icon name="graphic_eq" size={14} />En vivo</span>}
+          {destination.preview && <span className="tag">Demostración, sin llamada</span>}</div>
+      </header>
+      {call.status === 'disconnected' ? (
+        <div className="empty-state" role="alert"><span className="empty-icon empty-icon-danger"><Icon name="wifi_off" size={24} /></span><h2>Has perdido la conexión</h2><p>{call.error || 'Vuelve a conectar para seguir en la sala.'}</p><button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button></div>
+      ) : (
+        <div className="call-body">
+          <div className="call-stage" data-focus={main ? true : undefined}>
+            {main && <CallTile key={main.key} tile={main} main mirror={settings.mirrorCamera} onToggle={() => setFocused(null)} canRestore={focused === main.key} />}
+            <div className="call-tiles" data-count={Math.min(rest.length, 9)}>
+              {rest.map((t) => <CallTile key={t.key} tile={t} mirror={settings.mirrorCamera} onToggle={() => setFocused(t.key)} />)}
+            </div>
+          </div>
+          <details className="call-people" open={window.matchMedia('(min-width: 1100px)').matches}>
+            <summary><h2>Personas</h2><span>{call.count} en la sala</span><Icon name="expand_more" className="details-arrow" /></summary>
+            <ul>
+              {call.people.map((p) => (
+                <li key={p.id} data-speaking={p.speaking || undefined}>
+                  <span className="person-name"><Avatar user={p.user} size={28} /><span className="truncate">{p.name}</span><Icon name={p.micMuted ? 'mic_off' : 'mic'} size={18} className={p.speaking ? 'text-accent' : ''} /></span>
+                  <label><Icon name="volume_up" size={16} /><input type="range" min="0" max="100" value={call.volumes[p.id] ?? 100} aria-label={`Volumen de ${p.name}`} onChange={(e) => call.setVolume(p.id, Number(e.target.value))} /></label>
+                </li>
+              ))}
+              {!call.people.length && <li className="hint">De momento solo estás tú. Comparte la comunidad para que entre alguien más.</li>}
+            </ul>
+          </details>
+        </div>
+      )}
+      <footer className="call-foot">
+        {call.error && call.status !== 'disconnected' && <p className="field-error" role="alert"><Icon name="error" size={16} />{call.error}</p>}
+        {!call.canSpeak && call.status === 'connected' && <p className="hint">Puedes escuchar. Tu rol no permite usar el micrófono.</p>}
+        {call.ptt && call.micOn && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
+        <div className="call-controls">
+          <MediaControls call={call} />
+          <Control icon={call.deafened ? 'volume_off' : 'volume_up'} label={call.deafened ? 'Oír audio' : 'Silenciar audio'} on={call.deafened} disabled={call.status !== 'connected'} onClick={call.toggleDeafen} />
+          {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
+          <Control icon="call_end" label="Salir" danger onClick={onLeave} />
+        </div>
+      </footer>
+    </main>
+  );
+}
+
+function CallTile({ tile, main = false, mirror, onToggle, canRestore = false }: { tile: Tile; main?: boolean; mirror: boolean; onToggle: () => void; canRestore?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  const fullscreen = () => void ref.current?.requestFullscreen?.().catch(() => {});
+  return (
+    <figure ref={ref} className="call-tile" data-main={main || undefined} data-speaking={tile.speaking || undefined} data-screen={tile.screen || undefined}>
+      {tile.track ? <Video track={tile.track} mirror={mirror && tile.me && !tile.screen} /> : <span className="tile-avatar"><Avatar user={tile.user} size={main ? 96 : 56} /></span>}
+      <figcaption><Icon name={tile.screen ? 'screen_share' : tile.micMuted ? 'mic_off' : 'mic'} size={16} className={tile.speaking ? 'text-accent' : ''} /><span className="truncate">{tile.label}</span></figcaption>
+      <span className="tile-actions">
+        {main && tile.track && <button className="icon-button" aria-label={`Ver ${tile.label} a pantalla completa`} title="Pantalla completa" onClick={fullscreen}><Icon name="open_in_full" size={18} /></button>}
+        {main ? canRestore && <button className="icon-button" aria-label="Volver a la cuadrícula" title="Volver a la cuadrícula" onClick={onToggle}><Icon name="close_fullscreen" size={18} /></button>
+          : tile.track && <button className="icon-button" aria-label={`Ampliar ${tile.label}`} title="Ampliar" onClick={onToggle}><Icon name="open_in_full" size={18} /></button>}
+      </span>
+    </figure>
+  );
+}
+
+function Video({ track, mirror }: { track: Track; mirror: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    track.attach(el);
+    return () => { track.detach(el); };
+  }, [track]);
+  return <video ref={ref} autoPlay playsInline muted data-mirror={mirror || undefined} />;
+}

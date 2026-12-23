@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
+import { z } from 'zod';
 import { Throttle } from '@nestjs/throttler';
 import { CreateDmInput, IdParam } from '@ezydc/shared';
 import { CurrentUser } from '../auth/decorators';
@@ -6,6 +7,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DmsService } from './dms.service';
 
 const id = () => new ZodPipe(IdParam);
+const RenameInput = z.object({ name: z.string().trim().min(1).max(100) });
 
 @Controller()
 export class DmsController {
@@ -37,4 +39,7 @@ export class DmsController {
   add(@CurrentUser() me: string, @Param('id', id()) channelId: string, @Param('userId', id()) userId: string) {
     return this.dms.addRecipient(me, channelId, userId);
   }
+
+  @Patch('channels/:id/group') @HttpCode(204)
+  rename(@CurrentUser() me: string, @Param('id', id()) channelId: string, @Body(new ZodPipe(RenameInput)) body: z.infer<typeof RenameInput>) { return this.dms.rename(me, channelId, body.name); }
 }

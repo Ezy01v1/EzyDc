@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { CreateMessageInput, IdParam, MessageQuery, ReactionEmoji, RequestUploadsInput, UpdateMessageInput } from '@ezydc/shared';
+import { CreateMessageInput, IdParam, MessageQuery, PageQuery, ReactionEmoji, RequestUploadsInput, UpdateMessageInput } from '@ezydc/shared';
 import { CurrentUser } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { MessagesService } from './messages.service';
@@ -53,6 +53,11 @@ export class MessagesController {
     @Query(new ZodPipe(MessageQuery)) q: MessageQuery,
   ) {
     return this.messages.list(channelId, userId, q);
+  }
+
+  @Get('messages/:messageId/reactions/:emoji')
+  reactionUsers(@CurrentUser() userId: string, @Param('channelId', new ZodPipe(IdParam)) channelId: string, @Param('messageId', new ZodPipe(IdParam)) messageId: string, @Param('emoji', new ZodPipe(ReactionEmoji)) emoji: string, @Query(new ZodPipe(PageQuery)) q: PageQuery) {
+    return this.reactions.users(channelId, messageId, userId, emoji, q);
   }
 
   @Throttle({ default: { limit: 10, ttl: 5_000 } }) // anti-spam: 10 mensajes / 5 s por usuario
