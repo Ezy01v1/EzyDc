@@ -1,9 +1,10 @@
 # Pendientes de ezyDC
 
-Estado al 22/11/2026: **pendientes de código de fases anteriores implementados y Fase 3d (hilos) implementada**. Validación: 15 pruebas automáticas y 77 comprobaciones HTTP y verificaciones WebSocket en una rama aislada de Neon. Revisión visual completada en navegador integrado para login, hilos, archivo/reapertura, Seguridad y Amigos en escritorio y móvil. Push real sigue pendiente del permiso del navegador.
+Estado al 23/12/2026: rediseño completo, hilos y llamadas unidos a `main` ([PR 1](https://github.com/Ezy01v1/EzyDc/pull/1)) con la CI en verde. Validación: 19 pruebas unitarias y 90 comprobaciones HTTP con WebSocket.
 Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 
 ## Urgente / housekeeping
+- [x] Migración `20261122000000_thread_activity` aplicada a la base de datos de Neon que usa `pnpm dev` (23/12/2026, autorizada por el usuario). Faltaba la columna `channels.thread_last_active_at` y fallaban los mensajes directos y el autoarchivo de hilos. El usuario volvió a probar la app y no quedaron errores en el registro.
 - [ ] Rotar la contraseña de Neon y actualizar `apps/api/.env`: el usuario decidió dejarlo pendiente el 22/11/2026. No se rotó.
 - [ ] Borrar datos de prueba: usuarios `ana6939`, `beto6939` y el servidor "Prueba".
 - [x] Probar la UI en ancho de escritorio.
@@ -98,7 +99,7 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [x] Propuestas de portada de comunidad e inicio de conversaciones en Stitch, con vistas de escritorio y móvil.
 - [x] Chat con hilo abierto y barra de llamada diseñado en Stitch, en escritorio y móvil (23/12/2026). Las seis pantallas usan Manrope en logotipo y títulos, e Inter en el resto, en lugar de la serifa anterior.
 - [x] Las 14 pantallas de la app diseñadas en Stitch, numeradas y en escritorio y móvil (23/12/2026), con láminas `00 Componentes`, `00 Iconos`, `15 Ventanas` y `16 Estados`. Juego de iconos único: Material Symbols Outlined; Salas usa `headphones`.
-- [ ] Elegir el retoque del logo B (B1 Pulso, B2 Globo con pulso, B3 E con pulso): lámina `18 Logo B · Retoques` en Stitch y SVG en `artifacts/logos/`. Después, sustituir `favicon.svg` y los iconos de la PWA, que siguen en índigo. La app usa B1 de forma provisional en la cabecera y el acceso.
+- [x] Logo definitivo: B1 «Pulso», elegido por el usuario el 23/12/2026. `favicon.svg`, iconos de la PWA, icono de Apple e insignia de notificaciones sustituidos, y colores del manifest alineados con el tema. SVG originales en `artifacts/logos/`.
 - [x] Sección Voz y vídeo programada (23/12/2026): micrófono, altavoces, volúmenes, voz abierta con sensibilidad o pulsar para hablar, supresión de ruido, eco y volumen automático, cámara, calidad de pantalla (720p a 30 o 60 fps; 1080p a 15, 30 o 60 fps; sin 1440p por decisión del usuario), prioridad texto/movimiento, sonido incluido y cómo entrar en una sala. El selector de calidad está también en la llamada. El medidor se comprobó con un tono sintético; falta con micrófono real.
 - [x] Diseños que faltaban, creados en Stitch antes de programarlos (23/12/2026): `19 Chat de canal · Móvil`, `20 Antesala de voz`, `21 Ajustes · Voz y vídeo · Móvil` y `22` en tema claro.
 - [x] Animaciones de 150–250 ms en páginas, paneles, menús, ventanas y avisos; desactivadas con «reducir movimiento». Falta verlas en movimiento en un navegador normal.
