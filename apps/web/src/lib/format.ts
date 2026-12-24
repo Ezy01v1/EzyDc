@@ -80,3 +80,12 @@ export const plainText = (m: Pick<MessageDto, 'content' | 'mentions'>): string =
     .replace(/<@([0-9a-f-]{36})>/g, (_, id: string) => '@' + displayName(m.mentions.find((u) => u.id === id) ?? { displayName: 'usuario', username: '' }))
     .replace(/<@&[0-9a-f-]{36}>/g, '@rol')
     .replace(/<a?:(\w+):[0-9a-f-]{36}>/g, ':$1:');
+
+/** 65 000 ms → "1:05"; a partir de una hora, "1:01:05". */
+export function callTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}

@@ -4,10 +4,12 @@ import { Link, useNavigate } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
 import { Icon, type IconName } from '../../../components/Icon';
 import { Menu, MenuItem } from '../../../components/Menu';
-import { plural } from '../../../lib/format';
+import { callTime, plural } from '../../../lib/format';
 import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
 import { openSettings } from '../../../stores/ui';
 import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
+import { MiniCall, useMiniWindow } from './MiniCall';
+import { MusicDock } from './MusicDock';
 import { ScreenPicker } from './ScreenPicker';
 import { type Call, type Tile, useCall } from './useCall';
 
@@ -18,23 +20,49 @@ export default function CallSession({ destination, compact }: { destination: Cal
   const call = useCall(destination);
   const leave = useCallStore((s) => s.leave);
   const navigate = useNavigate();
+  const mini = useMiniWindow(call.status === 'connected');
+  const [music, setMusic] = useState(false);
+  const extras = { mini, music, toggleMusic: () => setMusic((v) => !v) };
   return (
     <>
       <div ref={call.audioRef} hidden />
+      {!destination.preview && <MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} />}
+      {mini.window && <MiniCall target={mini.window} call={call} name={destination.name} onLeave={leave} />}
       {call.picking && <ScreenPicker onDone={call.picking} />}
-      {compact ? <CallBar call={call} destination={destination} onLeave={leave} />
-        : <CallRoom call={call} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
+      {compact ? <CallBar extras={extras} call={call} destination={destination} onLeave={leave} />
+        : <CallRoom extras={extras} call={call} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
     </>
   );
 }
 
-function Control({ icon, label, on, danger, ...rest }: { icon: IconName; label: string; on?: boolean; danger?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+interface Extras { mini: ReturnType<typeof useMiniWindow>; music: boolean; toggleMusic: () => void }
+function ExtraControls({ extras, disabled }: { extras: Extras; disabled: boolean }) {
+  return (
+    <>
+      <Control icon="music_note" label="Música" on={extras.music} disabled={disabled} onClick={extras.toggleMusic} />
+      {extras.mini.supported && <Control icon="pip" label="Ventana mini" on={!!extras.mini.window} disabled={disabled} onClick={extras.mini.toggle} />}
+    </>
+  );
+}
+
+export function Control({ icon, label, on, danger, ...rest }: { icon: IconName; label: string; on?: boolean; danger?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" className={`call-control ${danger ? 'call-leave' : ''}`} aria-pressed={on} title={label} {...rest}><Icon name={icon} size={20} /><span>{label}</span></button>
   );
 }
 
-const statusText = (call: Call) =>
+/** Tiempo que llevas en la llamada. */
+export function CallTimer({ since }: { since: number | null }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  if (!since) return null;
+  return <time className="call-timer" title="Tiempo en la llamada" aria-label="Tiempo en la llamada">{callTime(now - since)}</time>;
+}
+
+export const statusText = (call: Call) =>
   call.status === 'connecting' ? 'Conectando…' : call.status === 'reconnecting' ? 'Reconectando…' : call.status === 'disconnected' ? 'Sin conexión' : null;
 
 const micLabel = (call: Call) => (call.micOn ? 'Silenciar micrófono' : 'Activar micrófono');
@@ -73,7 +101,7 @@ function QualityMenu({ sharing }: { sharing: boolean }) {
   );
 }
 
-function CallBar({ call, destination, onLeave }: { call: Call; destination: CallDestination; onLeave: () => void }) {
+function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call: Call; destination: CallDestination; onLeave: () => void }) {
   const path = roomPath(destination);
   const status = statusText(call);
   return (
@@ -81,12 +109,13 @@ function CallBar({ call, destination, onLeave }: { call: Call; destination: Call
       <Link to={path} className="call-info">
         <span className="live-dot" />
         <strong><span className="hide-sm">Voz · </span>{destination.name}</strong>
+        <CallTimer since={call.startedAt} />
         <span className="call-meta hide-sm">{plural(call.count, 'persona', 'personas')}</span>
         <span className="call-talker" role="status">{status ?? (call.ptt && call.talking ? 'Hablas tú' : call.talkerName) ?? ''}</span>
       </Link>
       {call.error && <span className="call-error" role="alert">{call.error}</span>}
       <div className="call-controls">
-        {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <MediaControls call={call} />}
+        {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <><MediaControls call={call} /><ExtraControls extras={extras} disabled={call.status !== 'connected'} /></>}
         {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
         <Link to={path} className="call-control call-open"><Icon name="arrow_outward" size={20} /><span>Abrir sala</span></Link>
         <Control icon="call_end" label="Salir" danger onClick={onLeave} />
@@ -95,7 +124,7 @@ function CallBar({ call, destination, onLeave }: { call: Call; destination: Call
   );
 }
 
-function CallRoom({ call, destination, onLeave }: { call: Call; destination: CallDestination; onLeave: () => void }) {
+function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call: Call; destination: CallDestination; onLeave: () => void }) {
   const [focused, setFocused] = useState<string | null>(null);
   const settings = useVoiceSettings((s) => s.settings);
   // Lo elegido a mano manda; si no, la primera pantalla compartida.
@@ -109,6 +138,7 @@ function CallRoom({ call, destination, onLeave }: { call: Call; destination: Cal
         <Link to={`/channels/${destination.serverId}`} className="back-link"><Icon name="arrow_back" size={18} />Volver a {destination.serverName}</Link>
         <div><h1>{destination.name}<span className="hide-sm"> · {destination.serverName}</span></h1>
           {status ? <span className="tag" role="status"><Icon name="sync" size={14} className={call.status === 'disconnected' ? '' : 'spin'} />{status}</span> : <span className="tag tag-accent"><Icon name="graphic_eq" size={14} />En vivo</span>}
+          <CallTimer since={call.startedAt} />
           {destination.preview && <span className="tag">Demostración, sin llamada</span>}</div>
       </header>
       {call.status === 'disconnected' ? (
@@ -141,6 +171,7 @@ function CallRoom({ call, destination, onLeave }: { call: Call; destination: Cal
         {call.ptt && call.micOn && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
         <div className="call-controls">
           <MediaControls call={call} />
+          <ExtraControls extras={extras} disabled={call.status !== 'connected'} />
           <Control icon={call.deafened ? 'volume_off' : 'volume_up'} label={call.deafened ? 'Oír audio' : 'Silenciar audio'} on={call.deafened} disabled={call.status !== 'connected'} onClick={call.toggleDeafen} />
           {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
           <Control icon="call_end" label="Salir" danger onClick={onLeave} />
@@ -166,7 +197,7 @@ function CallTile({ tile, main = false, mirror, onToggle, canRestore = false }: 
   );
 }
 
-function Video({ track, mirror }: { track: Track; mirror: boolean }) {
+export function Video({ track, mirror }: { track: Track; mirror: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;

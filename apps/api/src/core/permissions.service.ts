@@ -7,6 +7,7 @@ import {
   type OverwriteLike,
   Permission,
   type ServerToClientEvents,
+  TIMEOUT_PERMISSIONS,
 } from '@ezydc/shared';
 import type { ChannelType } from '@prisma/client';
 import { CacheService } from './cache.service';
@@ -23,9 +24,12 @@ export interface MemberContext {
   /** Posición de su rol más alto (0 = solo @everyone). Infinity si es el dueño. */
   top: number;
   isOwner: boolean;
+  /** Aislado por moderación: solo puede ver y leer. */
+  timedOut: boolean;
 }
 
 interface CachedBase {
+  timedOut: boolean;
   perms: string;
   roleIds: string[];
   top: number;
@@ -38,6 +42,7 @@ export interface ChannelMeta {
   type: ChannelType;
   parentId?: string | null;
   archived?: boolean;
+  slowmodeSeconds?: number;
   overwrites: { targetId: string; type: 'ROLE' | 'MEMBER'; allow: string; deny: string }[];
 }
 
@@ -79,12 +84,14 @@ export class PermissionsService {
         roleIds: cached.roleIds,
         top: cached.owner ? Infinity : cached.top,
         isOwner: cached.owner,
+        timedOut: cached.timedOut,
       };
     }
 
     const member = await this.prisma.member.findUnique({
       where: { serverId_userId: { serverId, userId } },
       select: {
+        timeoutUntil: true,
         roles: { select: { roleId: true, role: { select: { permissions: true, position: true } } } },
         server: {
           select: { ownerId: true, roles: { where: { id: serverId }, select: { permissions: true } } },
@@ -96,16 +103,19 @@ export class PermissionsService {
       return null;
     }
     const isOwner = member.server.ownerId === userId;
-    const perms = computeBasePermissions({
+    const full = computeBasePermissions({
       isOwner,
       everyone: member.server.roles[0]?.permissions ?? 0n,
       rolePerms: member.roles.map((r) => r.role.permissions),
     });
+    const remaining = member.timeoutUntil ? member.timeoutUntil.getTime() - Date.now() : 0;
+    const timedOut = remaining > 0 && !hasPermission(full, Permission.ADMINISTRATOR);
+    const perms = timedOut ? full & TIMEOUT_PERMISSIONS : full;
     const roleIds = member.roles.map((r) => r.roleId);
     const top = member.roles.reduce((m, r) => Math.max(m, r.role.position), 0);
     // Infinity no es serializable en JSON: se guarda el flag owner y se reconstruye al leer.
-    await this.cache.set(key, { perms: perms.toString(), roleIds, top, owner: isOwner } satisfies CachedBase, TTL);
-    return { perms, roleIds, top: isOwner ? Infinity : top, isOwner };
+    await this.cache.set(key, { perms: perms.toString(), roleIds, top, owner: isOwner, timedOut } satisfies CachedBase, timedOut ? Math.max(1, Math.min(TTL, Math.ceil(remaining / 1000))) : TTL);
+    return { perms, roleIds, top: isOwner ? Infinity : top, isOwner, timedOut };
   }
 
   async getChannelMeta(channelId: string): Promise<ChannelMeta | null> {
@@ -116,7 +126,7 @@ export class PermissionsService {
 
     const ch = await this.prisma.channel.findUnique({
       where: { id: channelId },
-      select: { id: true, serverId: true, type: true, overwrites: true, parentId: true, archived: true },
+      select: { id: true, serverId: true, type: true, overwrites: true, parentId: true, archived: true, slowmodeSeconds: true },
     });
     if (!ch) {
       await this.cache.set(key, false, 30);
@@ -128,6 +138,7 @@ export class PermissionsService {
       type: ch.type,
       parentId: ch.parentId,
       archived: ch.archived,
+      slowmodeSeconds: ch.slowmodeSeconds,
       overwrites: ch.overwrites.map((o) => ({
         targetId: o.targetId,
         type: o.type,
@@ -168,7 +179,8 @@ export class PermissionsService {
       roleIds: base.roleIds,
       overwrites: meta.overwrites.map(toOverwrite),
     });
-    return { perms, meta };
+    // Los permisos propios de un canal tampoco levantan el aislamiento.
+    return { perms: base.timedOut ? perms & TIMEOUT_PERMISSIONS : perms, meta };
   }
 
   /** Exige VIEW_CHANNEL + flags. Sin VIEW_CHANNEL responde 404 (no revela que existe). */
