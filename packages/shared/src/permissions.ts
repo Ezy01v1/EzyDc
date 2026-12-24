@@ -72,6 +72,9 @@ export const DM_PERMISSIONS: bigint =
   P.SPEAK |
   P.STREAM;
 
+/** Lo único que conserva quien está aislado: ver y leer. */
+export const TIMEOUT_PERMISSIONS: bigint = P.VIEW_CHANNEL | P.READ_MESSAGE_HISTORY;
+
 /** true si `perms` contiene TODOS los flags (ADMINISTRATOR lo concede todo). */
 export function hasPermission(perms: bigint, ...flags: bigint[]): boolean {
   if ((perms & P.ADMINISTRATOR) === P.ADMINISTRATOR) return true;

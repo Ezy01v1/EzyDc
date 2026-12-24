@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { hash, verify } from '@node-rs/argon2';
 import type { LoginInput, RegisterInput, UserSelf } from '@ezydc/shared';
@@ -7,6 +7,7 @@ import { Prisma, type User } from '@prisma/client';
 import { safeEqual } from '../common/csrf.middleware';
 import { toUserSelf } from '../common/mappers';
 import { UUID_RE } from '../common/random';
+import { MailService } from './mail.service';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { PrismaService } from '../core/prisma.service';
 import { RealtimeService } from '../core/realtime.service';
@@ -31,11 +32,14 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly realtime: RealtimeService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly mail: MailService,
   ) {}
 
   async register(input: RegisterInput, meta: ClientMeta): Promise<{ user: UserSelf; tokens: Tokens }> {
@@ -146,6 +150,38 @@ export class AuthService {
     const passwordHash = await hash(newPassword, ARGON);
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
     await this.revokeSessions(userId, currentId);
+  }
+
+  /** Huella de la contraseña actual: al cambiarla, los enlaces anteriores dejan de valer. */
+  private fingerprint = (passwordHash: string) => sha256(`reset:${passwordHash}`).slice(0, 32);
+
+  /** Nunca dice si el correo existe: ni en la respuesta ni en lo que tarda. */
+  requestReset(email: string): void {
+    void (async () => {
+      const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
+      if (!user) return;
+      const token = this.jwt.sign({ sub: user.id, fp: this.fingerprint(user.passwordHash) }, { audience: 'reset', expiresIn: 1800 });
+      // Tras la almohadilla: el navegador no lo envía a ningún servidor ni lo deja en registros.
+      const link = `${this.cfg.CORS_ORIGINS[0]}/recuperar#${token}`;
+      await this.mail.send(email, 'Cambia tu contraseña de ezyDC', `Has pedido cambiar tu contraseña de ezyDC.\n\nAbre este enlace antes de 30 minutos:\n${link}\n\nSi no has sido tú, ignora este correo: tu contraseña no cambia.`);
+    })().catch((e: unknown) => this.log.error(e instanceof Error ? e.message : 'correo'));
+  }
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    const invalid = () => new BadRequestException('El enlace ha caducado o ya se ha usado. Pide otro.');
+    let payload: { sub: string; fp: string };
+    try {
+      payload = this.jwt.verify(token, { audience: 'reset' });
+    } catch {
+      throw invalid();
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { passwordHash: true } });
+    if (!user || !safeEqual(this.fingerprint(user.passwordHash), payload.fp)) throw invalid();
+    const passwordHash = await hash(password, ARGON);
+    // Condición sobre el hash anterior: dos usos simultáneos del enlace, solo gana uno.
+    const { count } = await this.prisma.user.updateMany({ where: { id: payload.sub, passwordHash: user.passwordHash }, data: { passwordHash } });
+    if (!count) throw invalid();
+    await this.revokeSessions(payload.sub, '');
   }
 
   private async issue(userId: string, meta: ClientMeta): Promise<Tokens> {

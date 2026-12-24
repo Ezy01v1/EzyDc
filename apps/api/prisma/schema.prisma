@@ -145,6 +145,7 @@ model Relationship {
 model Server {
   id        String   @id @default(uuid(7)) @db.Uuid
   name      String   @db.VarChar(100)
+  description String? @db.VarChar(300)
   iconUrl   String?  @map("icon_url")
   ownerId   String   @map("owner_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")

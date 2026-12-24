@@ -280,3 +280,23 @@ export type PushSubscriptionInput = z.infer<typeof PushSubscriptionInput>;
 
 export const PushUnsubscribeInput = z.object({ endpoint: z.string().url().max(1000) });
 export type PushUnsubscribeInput = z.infer<typeof PushUnsubscribeInput>;
+
+// ───────── Fase 5: moderación y búsqueda ─────────
+
+const reason = z.string().trim().max(512).optional();
+export const ModerationInput = z.object({ reason });
+export type ModerationInput = z.infer<typeof ModerationInput>;
+/** 0 = quitar el aislamiento. Máximo 28 días. */
+export const TimeoutInput = z.object({ seconds: z.number().int().min(0).max(28 * 86400), reason });
+export type TimeoutInput = z.infer<typeof TimeoutInput>;
+export const WordFilterInput = z.object({ pattern: z.string().trim().min(2).max(100) });
+export type WordFilterInput = z.infer<typeof WordFilterInput>;
+export const UpdateServerInput = z.object({ name: z.string().trim().min(2).max(100).optional(), description: z.string().trim().max(300).nullable().optional() }).refine((v) => Object.keys(v).length > 0, 'Nada que actualizar');
+export type UpdateServerInput = z.infer<typeof UpdateServerInput>;
+export const SearchMessagesQuery = z.object({ q: z.string().trim().min(2).max(100), before: uuid.optional(), limit: z.coerce.number().int().min(1).max(50).default(25) });
+export type SearchMessagesQuery = z.infer<typeof SearchMessagesQuery>;
+
+export const ForgotPasswordInput = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInput>;
+export const ResetPasswordInput = z.object({ token: z.string().min(10).max(2048), password: z.string().min(8, 'Mínimo 8 caracteres').max(128) });
+export type ResetPasswordInput = z.infer<typeof ResetPasswordInput>;

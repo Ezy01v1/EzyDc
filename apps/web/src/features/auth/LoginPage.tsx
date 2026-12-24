@@ -1,4 +1,5 @@
-import { type AuthResponse, LoginInput, type LoginResponse, type UserSelf } from '@ezydc/shared';
+import { type AuthResponse, LoginInput, type LoginResponse, type PublicConfig, type UserSelf } from '@ezydc/shared';
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../lib/api';
@@ -9,6 +10,7 @@ export default function LoginPage() {
   const setUser = useAuth((s) => s.setUser);
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const config = useQuery({ queryKey: ['config'], queryFn: () => api<PublicConfig>('/config'), staleTime: 60_000 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Ticket del primer paso cuando la cuenta tiene 2FA. */
@@ -107,6 +109,7 @@ export default function LoginPage() {
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
         <Link to={`/register${params.size ? `?${params}` : ''}`} className="text-button justify-self-center">Crear cuenta</Link>
+        {config.data?.passwordResetEnabled && <Link to="/recuperar" className="text-button justify-self-center">Olvidé mi contraseña</Link>}
       </form>
     </AuthCard>
   );

@@ -11,6 +11,7 @@ import { CacheService } from './core/cache.service';
 import { APP_CONFIG, type AppConfig } from './config/config';
 import { CoreModule } from './core/core.module';
 import { DmsModule } from './dms/dms.module';
+import { ModerationModule } from './moderation/moderation.module';
 import { MessagesModule } from './messages/messages.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { MetricsInterceptor } from './metrics/metrics.interceptor';
@@ -50,6 +51,7 @@ import { OverviewModule } from './overview/overview.module';
     ServersModule,
     EmojisModule,
     ChannelsModule,
+    ModerationModule,
     MessagesModule,
     RolesModule,
     DmsModule,

@@ -1,4 +1,4 @@
-import type { DmChannelDto, ServerDetail, ServerListItem, UserPublic } from '@ezydc/shared';
+import type { DmChannelDto, MessageSearchResult, Page, ServerDetail, ServerListItem, UserPublic } from '@ezydc/shared';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -6,19 +6,20 @@ import { Avatar, SpaceIcon } from '../../../components/Avatar';
 import { Icon, type IconName } from '../../../components/Icon';
 import { EmptyState } from '../../../components/States';
 import { api } from '../../../lib/api';
-import { displayName } from '../../../lib/format';
+import { displayName, relativeTime } from '../../../lib/format';
 import { qk, queryClient } from '../../../lib/queryClient';
 import { addRecentSearch, clearRecentSearches, loadRecentSearches, normalize } from '../../../lib/search';
 import { errorText, toast } from '../../../stores/ui';
 import { dmTitle } from '../dms/DmView';
 import { openDm } from '../dms/NewDmModal';
 
-type Kind = 'people' | 'channels' | 'communities' | 'chats';
+type Kind = 'people' | 'channels' | 'communities' | 'chats' | 'messages';
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'people', label: 'Personas' },
   { id: 'channels', label: 'Canales' },
   { id: 'communities', label: 'Comunidades' },
   { id: 'chats', label: 'Conversaciones' },
+  { id: 'messages', label: 'Mensajes' },
 ];
 interface Result { key: string; kind: Kind; title: string; detail: string; icon?: IconName; user?: UserPublic; server?: ServerListItem; open: () => void | Promise<void> }
 const PER_GROUP = 6;
@@ -34,6 +35,14 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
   const { data: contacts = [] } = useQuery({ queryKey: ['contacts'], queryFn: () => api<UserPublic[]>('/users/me/contacts'), staleTime: 60_000 });
   const details = useQueries({ queries: servers.map((s) => ({ queryKey: qk.server(s.id), queryFn: () => api<ServerDetail>(`/servers/${s.id}`), staleTime: 60_000 })), combine: (r) => r.flatMap((x) => (x.data ? [x.data] : [])) });
   const term = normalize(query);
+  // Los mensajes los busca el servidor: se espera a que se deje de escribir.
+  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setTyped(query.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  const wantsMessages = typed.length >= 2 && (kind === 'all' || kind === 'messages');
+  const found = useQuery({ queryKey: ['search-messages', typed], queryFn: ({ signal }) => api<Page<MessageSearchResult>>(`/search/messages?q=${encodeURIComponent(typed.slice(0, 100))}&limit=50`, { signal }), enabled: wantsMessages });
 
   const groups = useMemo(() => {
     if (!term) return [];
@@ -53,15 +62,20 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
       }))),
       communities: servers.map((s) => ({ key: s.id, kind: 'communities', title: s.name, detail: 'Comunidad', server: s, open: go(`/channels/${s.id}`) })),
       chats: dms.map((d) => ({ key: d.id, kind: 'chats', title: dmTitle(d), detail: d.type === 'GROUP_DM' ? 'Grupo privado' : 'Mensaje directo', icon: d.type === 'GROUP_DM' ? 'group' : 'chat_bubble', open: go(`/channels/@me/${d.id}`) })),
+      messages: (wantsMessages ? (found.data?.items ?? []) : []).map((m) => ({
+        key: m.message.id, kind: 'messages', title: m.message.text, icon: 'chat',
+        detail: `${m.message.author ? displayName(m.message.author) : 'Alguien'} en ${m.serverId ? `${m.channelType === 'THREAD' ? '' : '#'}${m.channelName} · ${m.serverName}` : (m.channelName ?? 'un grupo')} · ${relativeTime(m.message.createdAt)}`,
+        open: go(m.parentId ? `/channels/${m.serverId}/${m.parentId}?thread=${m.channelId}` : `/channels/${m.serverId ?? '@me'}/${m.channelId}`),
+      })),
     };
     return KINDS.filter((k) => kind === 'all' || kind === k.id).map((k) => ({
       ...k,
       results: all[k.id]
-        .filter((r) => normalize(r.title).includes(term) || (k.id === 'people' && normalize(r.detail).includes(term)))
-        .sort((a, b) => Number(normalize(b.title).replace(/^#/, '').startsWith(term)) - Number(normalize(a.title).replace(/^#/, '').startsWith(term)))
+        .filter((r) => k.id === 'messages' || normalize(r.title).includes(term) || (k.id === 'people' && normalize(r.detail).includes(term)))
+        .sort((a, b) => k.id === 'messages' ? 0 : Number(normalize(b.title).replace(/^#/, '').startsWith(term)) - Number(normalize(a.title).replace(/^#/, '').startsWith(term)))
         .slice(0, kind === 'all' ? PER_GROUP : 50),
     })).filter((g) => g.results.length);
-  }, [term, kind, contacts, details, servers, dms, navigate]);
+  }, [term, kind, contacts, details, servers, dms, navigate, found.data, wantsMessages]);
   const flat = groups.flatMap((g) => g.results);
   const active = Math.min(cursor, Math.max(0, flat.length - 1));
 
@@ -85,7 +99,7 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
       <h1 className="sr-only">Buscar</h1>
       <label className="search-field search-field-lg">
         <Icon name="search" />
-        <input autoFocus type="text" role="combobox" aria-expanded={flat.length > 0} aria-controls="resultados" aria-activedescendant={flat[active] ? `r-${flat[active].key}` : undefined} aria-label="Buscar personas, canales y comunidades" placeholder="Personas, canales o comunidades…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} />
+        <input autoFocus type="text" role="combobox" aria-expanded={flat.length > 0} aria-controls="resultados" aria-activedescendant={flat[active] ? `r-${flat[active].key}` : undefined} aria-label="Buscar personas, canales, comunidades y mensajes" placeholder="Personas, canales, mensajes…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} />
         {query ? <button type="button" className="icon-button" aria-label="Borrar búsqueda" onClick={() => setQuery('')}><Icon name="close" size={18} /></button> : <kbd>Ctrl K</kbd>}
       </label>
       <div className="chips" role="group" aria-label="Tipo de resultado">
@@ -119,7 +133,7 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
         ))}
         {flat.length > 0 && <p className="search-hint"><kbd>↑</kbd><kbd>↓</kbd> para moverse · <kbd>Intro</kbd> para abrir · <kbd>Esc</kbd> para borrar</p>}
       </div>
-      {!flat.length && (term ? <EmptyState icon="search" title="Sin coincidencias">No encontramos nada con «{query.trim()}». Por ahora no se busca dentro de los mensajes.</EmptyState>
+      {!flat.length && (term ? <EmptyState icon="search" title="Sin coincidencias">No encontramos nada con «{query.trim()}».{found.isFetching && ' Buscando en los mensajes…'}{found.isError && ' No se pudo buscar en los mensajes.'}</EmptyState>
         : <EmptyState icon="search" title="¿A quién buscas?">Escribe un nombre para saltar a una persona, un canal o una comunidad.</EmptyState>)}
     </main>
   );
