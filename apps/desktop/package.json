@@ -6,7 +6,7 @@
   "description": "Programa de Windows de ezyDC",
   "author": "ezyDC",
   "main": "dist/main.js",
-  "appUrl": "",
+  "appUrl": "https://ezydc.onrender.com",
   "scripts": {
     "setup": "node node_modules/electron/install.js",
     "bundle": "node build.mjs",
