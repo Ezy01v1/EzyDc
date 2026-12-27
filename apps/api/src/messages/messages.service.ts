@@ -18,6 +18,7 @@ import { StorageService } from '../storage/storage.service';
 import { type PendingUpload, safeFilename, UploadsService } from '../storage/uploads.service';
 import { PreviewsService } from '../previews/previews.service';
 import { PushService } from '../push/push.service';
+import { MessageRulesService } from '../moderation/message-rules.service';
 import { MentionsService } from './mentions.service';
 import { ReactionsService } from './reactions.service';
 
@@ -36,6 +37,7 @@ export class MessagesService {
     private readonly storage: StorageService,
     private readonly previews: PreviewsService,
     private readonly push: PushService,
+    private readonly rules: MessageRulesService,
   ) {}
 
   /** Paso 1 de un adjunto: URLs firmadas para subir directo a R2 (paso 2: el navegador sube; paso 3: create()). */
@@ -93,6 +95,7 @@ export class MessagesService {
       if (blocked) throw new ForbiddenException('No puedes enviar mensajes a esta conversación');
     }
     await this.validateEmojis(input.content, meta.serverId, userId, perms);
+    await this.rules.checkWords(meta.serverId, perms, input.content);
 
     let replyAuthorId: string | null = null;
     if (input.replyToId) {
@@ -107,6 +110,8 @@ export class MessagesService {
     if (input.attachments.length && !hasPermission(perms, Permission.ATTACH_FILES)) {
       throw new ForbiddenException('No puedes adjuntar archivos aquí');
     }
+    // Lo último antes de consumir nada: un mensaje rechazado no gasta el turno del modo lento.
+    await this.rules.checkSlowmode(meta, userId, perms);
     // Cada vale es de un solo uso y se verifica contra R2 (existe y pesa lo autorizado).
     const files: (PendingUpload & { width?: number; height?: number })[] = [];
     for (const a of input.attachments) {
@@ -223,6 +228,7 @@ export class MessagesService {
     if (!existing) throw new NotFoundException('Mensaje no encontrado');
     if (existing.authorId !== userId) throw new ForbiddenException('Solo puedes editar tus mensajes');
     await this.validateEmojis(input.content, meta.serverId, userId, perms);
+    await this.rules.checkWords(meta.serverId, perms, input.content);
 
     // Al editar se recalculan las menciones guardadas, pero NO se vuelve a notificar.
     const mentions = await this.mentions.resolve(meta, userId, perms, input.content);

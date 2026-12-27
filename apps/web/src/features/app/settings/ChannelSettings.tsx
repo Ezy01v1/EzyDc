@@ -53,23 +53,26 @@ export default function ChannelSettings({
   );
 }
 
+const SLOWMODE: [number, string][] = [[0, 'Desactivado'], [5, '5 segundos'], [10, '10 segundos'], [30, '30 segundos'], [60, '1 minuto'], [300, '5 minutos'], [3600, '1 hora']];
+
 function GeneralTab({ server, channel, onClose }: { server: ServerDetail; channel: ChannelDto; onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(channel.name ?? '');
   const [topic, setTopic] = useState(channel.topic ?? '');
   const [parent, setParent] = useState(channel.parentId);
+  const [slow, setSlow] = useState(channel.slowmodeSeconds);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const categories = server.channels.filter((c) => c.type === 'CATEGORY').sort((a, b) => a.position - b.position);
-  const dirty = name !== (channel.name ?? '') || topic !== (channel.topic ?? '') || parent !== channel.parentId;
+  const dirty = name !== (channel.name ?? '') || topic !== (channel.topic ?? '') || parent !== channel.parentId || slow !== channel.slowmodeSeconds;
   const isText = channel.type === 'TEXT' || channel.type === 'ANNOUNCEMENT';
 
   async function save() {
     setBusy(true);
     setError('');
     try {
-      await api(`/channels/${channel.id}`, { method: 'PATCH', body: { name, ...(isText ? { topic: topic || null } : {}) } });
+      await api(`/channels/${channel.id}`, { method: 'PATCH', body: { name, ...(isText ? { topic: topic || null, slowmodeSeconds: slow } : {}) } });
       if (parent !== channel.parentId) {
         const position = server.channels.filter((c) => c.parentId === parent && c.type !== 'CATEGORY').length;
         await api(`/servers/${server.id}/channels/positions`, { method: 'PATCH', body: [{ id: channel.id, position, parentId: parent }] });
@@ -96,6 +99,7 @@ function GeneralTab({ server, channel, onClose }: { server: ServerDetail; channe
       <form className="card settings-card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label className="field"><span>Nombre del canal</span><input className="input" value={name} required maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
         {isText && <label className="field"><span>Tema del canal</span><textarea className="input resize-none" rows={3} maxLength={1024} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="De qué se habla aquí" /></label>}
+        {isText && <label className="field"><span>Modo lento</span><select className="input" value={slow} onChange={(e) => setSlow(Number(e.target.value))}>{SLOWMODE.map(([s, label]) => <option key={s} value={s}>{label}</option>)}{!SLOWMODE.some(([s]) => s === slow) && <option value={slow}>{slow} segundos</option>}</select><small>Tiempo que cada persona espera entre mensajes. Quien modera no espera.</small></label>}
         {categories.length > 0 && <label className="field"><span>Categoría</span><select className="input" value={parent ?? ''} onChange={(e) => setParent(e.target.value || null)}><option value="">Sin categoría</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         {error && <FieldError>{error}</FieldError>}
         <div className="flex flex-wrap justify-between gap-3">

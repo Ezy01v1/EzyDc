@@ -22,6 +22,7 @@ class PublicConfigController {
       maxUploadBytes: MAX_ATTACHMENT_BYTES,
       vapidPublicKey: this.cfg.VAPID_PUBLIC_KEY && this.cfg.VAPID_PRIVATE_KEY ? this.cfg.VAPID_PUBLIC_KEY : null,
       registrationCodeRequired: !!this.cfg.REGISTRATION_CODE,
+      passwordResetEnabled: !!(this.cfg.BREVO_API_KEY && this.cfg.MAIL_FROM),
     };
   }
 }

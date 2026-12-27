@@ -34,6 +34,9 @@ const EnvSchema = z.object({
   METRICS_TOKEN: optionalString,
   /** Código para crear cuenta. Vacío = registro abierto a cualquiera. */
   REGISTRATION_CODE: optionalString,
+  /** Correo para «Olvidé mi contraseña» (Brevo). Si falta alguno, la opción no aparece. */
+  BREVO_API_KEY: optionalString,
+  MAIL_FROM: optionalString,
   /** 32 bytes en base64 para cifrar secretos TOTP. Si falta, se deriva de JWT_ACCESS_SECRET. */
   TOTP_ENCRYPTION_KEY: optionalString,
   TOTP_ISSUER: z.string().default('ezyDC'),

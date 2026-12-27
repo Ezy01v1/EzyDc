@@ -16,6 +16,7 @@ import {
   type ServerDetail,
   type ServerListItem,
   type ServerSummary,
+  TIMEOUT_PERMISSIONS,
 } from '@ezydc/shared';
 import { toChannelDto, toRoleDto, toServerSummary, userPublicSelect } from '../common/mappers';
 import { randomCode } from '../common/random';
@@ -136,12 +137,13 @@ export class ServersService {
         overwrites: c.overwrites,
       });
       if (!hasPermission(p, Permission.VIEW_CHANNEL)) return false;
-      channelPermissions[c.id] = p.toString();
+      channelPermissions[c.id] = (base.timedOut ? p & TIMEOUT_PERMISSIONS : p).toString();
       return true;
     });
 
     return {
       ...toServerSummary(server),
+      description: server.description,
       channels: channels.map(toChannelDto),
       roles: server.roles.map(toRoleDto),
       myPermissions: base.perms.toString(),
@@ -170,6 +172,7 @@ export class ServersService {
       select: {
         nickname: true,
         joinedAt: true,
+        timeoutUntil: true,
         user: { select: { ...userPublicSelect, status: true } },
         roles: { select: { roleId: true } },
       },
@@ -183,6 +186,7 @@ export class ServersService {
         nickname: r.nickname,
         roleIds: r.roles.map((x) => x.roleId),
         joinedAt: r.joinedAt.toISOString(),
+        timeoutUntil: r.timeoutUntil && r.timeoutUntil > new Date() ? r.timeoutUntil.toISOString() : null,
         presence: online ? (status as PresenceStatus) : 'OFFLINE',
       };
     });

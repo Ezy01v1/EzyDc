@@ -1,0 +1,121 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Icon } from '../../../components/Icon';
+import { toast } from '../../../stores/ui';
+import { type LocalMusic, musicPosition, useMusic } from './music';
+
+const VOLUME_KEY = 'ezydc:music-volume';
+const savedVolume = () => { const v = Number(localStorage.getItem(VOLUME_KEY) ?? 40); return v >= 0 && v <= 100 ? v : 40; };
+
+/** Música compartida. Se queda montada al cambiar de pantalla para no cortar la canción. */
+export function MusicDock({ channelId, canControl, open, onOpen }: { channelId: string; canControl: boolean; open: boolean; onOpen: (open: boolean) => void }) {
+  const { music, act } = useMusic(channelId);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [volume, setVolume] = useState(savedVolume);
+  const current = music?.current ?? null;
+
+  // Si alguien pone música, se abre sola; si la cierras, no vuelve hasta que tú la abras o empiece otra tanda.
+  const hadMusic = useRef(false);
+  useEffect(() => {
+    if (current && !hadMusic.current) onOpen(true);
+    hadMusic.current = !!current;
+  }, [current, onOpen]);
+
+  if (!open || !music) return null;
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!url.trim() || busy) return;
+    setBusy(true);
+    if (await act({ action: 'add', url })) setUrl('');
+    setBusy(false);
+  }
+  const next = (quiet = false) => { if (current) void act({ action: 'next', itemId: current.id }, quiet); };
+  return (
+    <aside className="music-dock" aria-label="Música de la llamada">
+      <header><Icon name="music_note" /><h2>Música</h2><button className="icon-button" aria-label="Cerrar música" title={current ? 'Dejar de oírla solo tú' : 'Cerrar'} onClick={() => onOpen(false)}><Icon name="close" size={18} /></button></header>
+      {current && (
+        <>
+          <div className="music-player" data-source={current.source}>
+            {current.source === 'youtube'
+              ? <YouTube key={current.id} music={music} volume={volume} onEnded={() => canControl && next(true)} />
+              : <iframe key={current.id} src={`https://open.spotify.com/embed/${current.ref}`} title={current.title} allow="autoplay; encrypted-media; clipboard-write" />}
+          </div>
+          <strong className="truncate" title={current.title}>{current.title}</strong>
+          {current.source === 'spotify' && <p className="hint">Con Spotify cada persona pulsa reproducir. Entera solo si has entrado en tu cuenta; en el programa de Windows puede sonar solo un fragmento.</p>}
+          <div className="music-controls">
+            {canControl && current.source === 'youtube' && <button className="icon-button" aria-label={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} title={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} onClick={() => void act({ action: music.playing ? 'pause' : 'play' })}><Icon name={music.playing ? 'pause' : 'play_arrow'} /></button>}
+            {canControl && <button className="icon-button" aria-label="Siguiente" title="Siguiente" onClick={() => next()}><Icon name="skip_next" /></button>}
+            {current.source === 'youtube' && <label title="Volumen, solo para ti"><Icon name="volume_up" size={18} /><input type="range" min={0} max={100} value={volume} aria-label="Volumen de la música" onChange={(e) => { const v = Number(e.target.value); setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); }} /></label>}
+            {canControl && <button className="btn-secondary btn-sm" onClick={() => void act({ action: 'stop' })}>Quitar</button>}
+          </div>
+        </>
+      )}
+      {music.queue.length > 0 && <ul className="music-queue" aria-label="A continuación">{music.queue.map((i) => <li key={i.id}><span className="min-w-0 flex-1 truncate">{i.title}</span>{canControl && <button className="icon-button" aria-label={`Quitar ${i.title}`} onClick={() => void act({ action: 'remove', itemId: i.id })}><Icon name="close" size={16} /></button>}</li>)}</ul>}
+      {canControl
+        ? <form onSubmit={(e) => void add(e)}><input className="input" type="url" value={url} placeholder="Enlace de YouTube o Spotify" aria-label="Enlace de YouTube o Spotify" onChange={(e) => setUrl(e.target.value)} /><button className="btn-primary" disabled={busy || !url.trim()}>{busy ? 'Añadiendo…' : 'Añadir'}</button></form>
+        : !current && <p className="hint">Nadie ha puesto música todavía.</p>}
+    </aside>
+  );
+}
+
+// ── Reproductor oficial de YouTube ──
+interface YtPlayer { playVideo(): void; pauseVideo(): void; seekTo(s: number, allow: boolean): void; getCurrentTime(): number; getPlayerState(): number; setVolume(v: number): void; destroy(): void }
+interface YtApi { Player: new (el: HTMLElement, o: object) => YtPlayer }
+declare global { interface Window { YT?: YtApi; onYouTubeIframeAPIReady?: () => void } }
+const PLAYING = 1;
+const ENDED = 0;
+
+let loading: Promise<YtApi> | null = null;
+function loadApi(): Promise<YtApi> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  loading ??= new Promise<YtApi>((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = () => resolve(window.YT!);
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => { s.remove(); loading = null; reject(new Error('youtube')); };
+    document.head.append(s);
+  });
+  return loading;
+}
+
+function YouTube({ music, volume, onEnded }: { music: LocalMusic; volume: number; onEnded: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const player = useRef<YtPlayer | null>(null);
+  const latest = useRef({ music, volume, onEnded });
+  latest.current = { music, volume, onEnded };
+
+  function sync(force: boolean) {
+    const p = player.current;
+    if (!p) return;
+    const m = latest.current.music;
+    const want = musicPosition(m) / 1000;
+    if (Math.abs(p.getCurrentTime() - want) > (force ? 1.5 : 4)) p.seekTo(want, true);
+    if (force) { if (m.playing) p.playVideo(); else p.pauseVideo(); }
+  }
+
+  useEffect(() => {
+    let live = true;
+    let created: YtPlayer | null = null;
+    loadApi().then((YT) => {
+      if (!live || !box.current) return;
+      const el = document.createElement('div');
+      box.current.replaceChildren(el);
+      created = new YT.Player(el, {
+        width: '100%', height: '100%', videoId: latest.current.music.current!.ref,
+        playerVars: { playsinline: 1, rel: 0, origin: location.origin, start: Math.floor(musicPosition(latest.current.music) / 1000) },
+        events: {
+          onReady: () => { if (!live) return; player.current = created; created!.setVolume(latest.current.volume); sync(true); },
+          onStateChange: (e: { data: number }) => { if (live && e.data === ENDED) latest.current.onEnded(); },
+          onError: () => { if (!live) return; toast('Ese vídeo no se puede reproducir aquí. Pasamos al siguiente.', 'error'); latest.current.onEnded(); },
+        },
+      });
+    }).catch(() => { if (live) toast('No se pudo cargar YouTube', 'error'); });
+    // Corrige desfases de red sin tocar a quien la haya pausado en su propio reproductor.
+    const timer = window.setInterval(() => { if (player.current?.getPlayerState() === PLAYING && latest.current.music.playing) sync(false); }, 10_000);
+    return () => { live = false; window.clearInterval(timer); player.current = null; created?.destroy(); };
+  }, []);
+  useEffect(() => sync(true), [music.playing, music.startedAt]);
+  useEffect(() => player.current?.setVolume(volume), [volume]);
+  return <div ref={box} className="h-full" />;
+}

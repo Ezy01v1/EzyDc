@@ -27,7 +27,7 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
   const canJoin = (id: string) => hasPermission(BigInt(server.channelPermissions[id] ?? '0'), Permission.CONNECT);
   const room = voice.find((v) => canJoin(v.id));
   const enter = (c: { id: string; name: string | null }) => join({ channelId: c.id, name: c.name ?? 'Voz', serverId: server.id, serverName: server.name });
-  const about = text[0]?.topic;
+  const about = server.description ?? text[0]?.topic;
   const dms = (inbox.data ?? []).filter((i) => !i.serverId).slice(0, 3);
   // Primero lo que te menciona, luego lo no leído.
   const rank = (id: string, last: string | null) => (mentionCount(idx, id) ? 2 : !isMuted(idx, server.id, id) && isUnread(idx, id, last) ? 1 : 0);

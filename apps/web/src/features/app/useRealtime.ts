@@ -12,6 +12,9 @@ import { useAuth } from '../../stores/auth';
 import { useLive } from '../../stores/live';
 import { toast } from '../../stores/ui';
 import { emojisKey } from '../../lib/emoji';
+import { receiveMusic } from './call/music';
+import { syncActivity } from './messageSync';
+import { playSound } from '../../lib/sounds';
 import { applyReaction, lastConfirmedId, patchMessage, removeMessage, upsertMessage } from './messageCache';
 
 const SERVER_EVENTS = [
@@ -38,6 +41,7 @@ const SERVER_EVENTS = [
   'MESSAGE_REACTION_REMOVE',
   'EMOJIS_UPDATE',
   'MESSAGE_EMBEDS_UPDATE',
+  'MUSIC_UPDATE',
 ] as const satisfies readonly (keyof ServerToClientEvents)[];
 
 let overviewTimer: number | undefined;
@@ -94,6 +98,7 @@ export function useRealtime(): void {
       void qc.invalidateQueries({ queryKey: qk.dms });
       void qc.invalidateQueries({ queryKey: qk.inbox });
       void qc.invalidateQueries({ queryKey: ['overview'] });
+      void qc.invalidateQueries({ queryKey: ['music'] });
     };
     const onDisconnect = () => live.set({ connected: false });
 
@@ -114,8 +119,12 @@ export function useRealtime(): void {
     s.on('MESSAGE_REACTION_REMOVE', (p) =>
       applyReaction(qc, p.channelId, p.messageId, p.emoji, false, p.userId === useAuth.getState().user?.id),
     );
+    s.on('MUSIC_UPDATE', (p) => receiveMusic(qc, p));
     s.on('EMOJIS_UPDATE', () => void qc.invalidateQueries({ queryKey: emojisKey }));
     s.on('CHANNEL_ACTIVITY', (p) => {
+      void syncActivity(qc, p.channelId, p.messageId, getVisibleChannels().includes(p.channelId), (after) =>
+        api<MessageDto[]>(`/channels/${p.channelId}/messages?after=${after}&limit=100`),
+      ).catch(() => {});
       const newReply = (t: ThreadDto): ThreadDto =>
         t.lastMessageId === p.messageId ? t : { ...t, lastMessageId: p.messageId, ...(t.replies === undefined ? {} : { replies: t.replies + 1 }) };
       qc.setQueryData<ThreadDto>(['thread', p.channelId], (d) => d && newReply(d));
@@ -152,6 +161,9 @@ export function useRealtime(): void {
       const settings = qc.getQueryData<ReadStatesResponse>(qk.readStates)?.settings ?? [];
       const quiet = settings.some((x) => (x.targetId === p.channelId || x.targetId === p.serverId) && (x.muted || x.level === 'NONE'));
       if (quiet || useAuth.getState().user?.status === 'DND') return;
+      if (getVisibleChannels().includes(p.channelId) && document.hasFocus()) return; // ya lo está viendo
+      playSound('message');
+      if (document.hasFocus()) toast(`${p.title}: ${p.body}`, 'ok', { label: 'Abrir', run: () => void go.current(p.url) });
       desktopNotice({ title: p.title, body: p.body, tag: p.channelId, onOpen: () => void go.current(p.url) });
     });
     s.on('RELATIONSHIP_UPDATE', ({ user, type }) => {

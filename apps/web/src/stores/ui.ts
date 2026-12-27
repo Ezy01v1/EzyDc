@@ -10,11 +10,13 @@ interface ConfirmRequest {
   resolve: (ok: boolean) => void;
 }
 
+export interface ToastAction { label: string; run: () => void }
+
 interface UiState {
   /** Pestaña de ajustes abierta; 'menu' es la lista de secciones en móvil. */
   settings: SettingsTab | 'menu' | null;
   confirm: ConfirmRequest | null;
-  toast: { id: number; text: string; tone: 'ok' | 'error' } | null;
+  toast: { id: number; text: string; tone: 'ok' | 'error'; action?: ToastAction } | null;
   set: (p: Partial<Pick<UiState, 'settings' | 'confirm' | 'toast'>>) => void;
 }
 
@@ -39,10 +41,10 @@ export function confirmAction(req: { title: string; body: ReactNode; action: str
 }
 
 let toastTimer: number | undefined;
-export function toast(text: string, tone: 'ok' | 'error' = 'ok') {
+export function toast(text: string, tone: 'ok' | 'error' = 'ok', action?: ToastAction) {
   window.clearTimeout(toastTimer);
-  useUi.getState().set({ toast: { id: Date.now(), text, tone } });
-  toastTimer = window.setTimeout(() => useUi.getState().set({ toast: null }), tone === 'error' ? 6000 : 3500);
+  useUi.getState().set({ toast: { id: Date.now(), text, tone, action } });
+  toastTimer = window.setTimeout(() => useUi.getState().set({ toast: null }), tone === 'error' || action ? 6000 : 3500);
 }
 
 export const errorText = (e: unknown, fallback = 'Algo ha fallado. Inténtalo de nuevo.') => (e instanceof Error && e.message ? e.message : fallback);

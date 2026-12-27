@@ -81,7 +81,14 @@ function createWindow(): void {
   win.once('ready-to-show', () => win?.show());
 
   const { webContents } = win;
-  webContents.setWindowOpenHandler(({ url }) => {
+  webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // Ventana mini de la llamada: vacía, la rellena la propia web y queda siempre a la vista.
+    if (url === 'about:blank' && frameName === 'ezydc-mini' && isAppUrl(webContents.getURL(), APP_ORIGIN)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { width: 380, height: 290, minWidth: 260, minHeight: 200, alwaysOnTop: true, autoHideMenuBar: true, minimizable: false, maximizable: false, fullscreenable: false, icon: file('icon.png'), backgroundColor: '#0f1113', title: 'Llamada · ezyDC' },
+      };
+    }
     openExternal(url);
     return { action: 'deny' };
   });
@@ -108,6 +115,15 @@ function createWindow(): void {
       saveState();
       new Notification({ title: 'ezyDC sigue abierto', body: 'Lo tienes junto al reloj. Para cerrarlo del todo, haz clic derecho en su icono y elige Salir.', icon: file('icon.png') }).show();
     }
+  });
+  const hidden = (value: boolean) => () => { if (!webContents.isDestroyed()) webContents.send('window:hidden', value); };
+  win.on('minimize', hidden(true));
+  win.on('hide', hidden(true));
+  win.on('restore', hidden(false));
+  win.on('show', hidden(false));
+  webContents.on('did-create-window', (child) => {
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    child.webContents.on('will-navigate', (e) => e.preventDefault());
   });
   win.on('closed', () => { win = null; });
   void win.loadURL(HOME).catch(() => {}); // did-fail-load ya muestra la página sin conexión

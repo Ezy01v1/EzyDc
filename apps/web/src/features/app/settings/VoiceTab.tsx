@@ -99,6 +99,11 @@ export function VoiceTab() {
       </section>
 
       <section className="card settings-card">
+        <h2>Sonidos</h2>
+        <SwitchRow title="Sonidos de la app" checked={s.sounds} onChange={(sounds) => update({ sounds })}>Al entrar o salir alguien, al compartir pantalla y al llegar un mensaje.</SwitchRow>
+      </section>
+
+      <section className="card settings-card">
         <h2>Al entrar en una sala</h2>
         <SwitchRow title="Micrófono apagado" checked={s.joinMuted} onChange={(joinMuted) => update({ joinMuted })}>Entras en silencio hasta que lo enciendas.</SwitchRow>
         <SwitchRow title="Cámara apagada" checked={s.joinCameraOff} onChange={(joinCameraOff) => update({ joinCameraOff })}>Nadie te ve hasta que la enciendas.</SwitchRow>

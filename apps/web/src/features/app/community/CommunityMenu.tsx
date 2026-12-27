@@ -45,7 +45,7 @@ export function CommunityMenu({ server, trigger, align }: { server: ServerDetail
       <Menu label={`Opciones de ${server.name}`} trigger={trigger} align={align}>
         {can(Permission.CREATE_INVITE) && <MenuItem icon="person_add" onClick={() => setDialog('invite')}>Invitar personas</MenuItem>}
         {can(Permission.MANAGE_CHANNELS) && <MenuItem icon="add" onClick={() => setDialog('channel')}>Crear canal</MenuItem>}
-        {(can(Permission.MANAGE_ROLES) || can(Permission.MANAGE_EMOJIS)) && <MenuItem icon="settings" onClick={() => setDialog('settings')}>Ajustes de la comunidad</MenuItem>}
+        {[Permission.MANAGE_SERVER, Permission.MANAGE_ROLES, Permission.MANAGE_EMOJIS, Permission.KICK_MEMBERS, Permission.BAN_MEMBERS, Permission.MODERATE_MEMBERS, Permission.VIEW_AUDIT_LOG].some(can) && <MenuItem icon="settings" onClick={() => setDialog('settings')}>Ajustes de la comunidad</MenuItem>}
         <MenuItem icon={muted ? 'notifications' : 'notifications_off'} onClick={() => void toggleMute(server.id, !muted)}>{muted ? 'Dejar de silenciar' : 'Silenciar'}</MenuItem>
         <p className="menu-label">Avisarme de</p>
         {LEVELS.map((l) => <MenuItem key={l.id} checked={level === l.id} onClick={() => void setLevel(l.id)}>{l.label}</MenuItem>)}

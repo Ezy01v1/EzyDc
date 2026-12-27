@@ -8,6 +8,8 @@ interface DesktopBridge {
   /** Deja elegida la fuente para el siguiente getDisplayMedia. */
   chooseSource: (id: string, audio: boolean) => Promise<void>;
   focus: () => void;
+  /** Desde la versión 0.2: ventana mini de la llamada y aviso al minimizar. */
+  onHidden?: (fn: (hidden: boolean) => void) => () => void;
 }
 declare global {
   interface Window { ezydc?: DesktopBridge }

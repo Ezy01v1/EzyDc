@@ -1,3 +1,4 @@
+import type { MusicState } from './music';
 import type { ChannelDto, EmbedDto, MemberDto, MessageDto, PresenceStatus, UserPublic } from './types';
 
 /**
@@ -48,6 +49,8 @@ export interface ServerToClientEvents {
   /** Cambió algún rol (crear/editar/borrar/reordenar): recargar detalle y permisos. */
   ROLES_UPDATE: (p: { serverId: string }) => void;
   MEMBER_UPDATE: (p: { serverId: string; userId: string; roleIds: string[] }) => void;
+  /** Cambió la música compartida de una sala de voz. Solo a quien puede ver el canal. */
+  MUSIC_UPDATE: (p: MusicState) => void;
   TYPING_START: (p: { channelId: string; userId: string; username: string }) => void;
   PRESENCE_UPDATE: (p: { userId: string; status: PresenceStatus }) => void;
 }

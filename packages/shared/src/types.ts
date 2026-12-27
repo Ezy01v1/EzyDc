@@ -61,6 +61,7 @@ export interface ServerSummary {
 }
 
 export interface ServerDetail extends ServerSummary {
+  description: string | null;
   channels: ChannelDto[];
   roles: RoleDto[];
   /** Permisos del usuario a nivel servidor. */
@@ -83,6 +84,8 @@ export interface MemberDto {
   nickname: string | null;
   roleIds: string[];
   joinedAt: string;
+  /** Aislado hasta esta fecha (moderación). */
+  timeoutUntil?: string | null;
   presence: PresenceStatus;
 }
 
@@ -161,6 +164,8 @@ export interface PublicConfig {
   vapidPublicKey: string | null;
   /** Crear cuenta exige el código de acceso que reparte quien administra el servidor. */
   registrationCodeRequired: boolean;
+  /** Hay correo configurado para «Olvidé mi contraseña». */
+  passwordResetEnabled: boolean;
 }
 
 /** DM 1:1 o grupo privado. `recipients` excluye al propio usuario. */
@@ -289,6 +294,11 @@ export interface VoiceServerRooms {
   server: ServerSummary;
   rooms: VoiceRoom[];
 }
+
+export interface BanDto { user: UserPublic; reason: string | null; createdAt: string }
+export interface WordFilterDto { id: string; pattern: string }
+export interface AuditLogDto { id: string; action: string; actor: UserPublic | null; target: UserPublic | null; detail: string | null; reason: string | null; createdAt: string }
+export interface MessageSearchResult { message: MessagePreview; channelId: string; channelType: ChannelType; channelName: string | null; serverId: string | null; serverName: string | null; parentId: string | null }
 
 export interface RelationshipDto {
   type: 'FRIEND' | 'BLOCKED' | 'PENDING_INCOMING' | 'PENDING_OUTGOING';

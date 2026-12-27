@@ -7,6 +7,7 @@ import { desktop } from '../../../lib/desktop';
 import { displayName } from '../../../lib/format';
 import { isTyping, MicPipeline, micCaptureKey } from '../../../lib/mic';
 import { qk } from '../../../lib/queryClient';
+import { playSound } from '../../../lib/sounds';
 import { useAuth } from '../../../stores/auth';
 import type { CallDestination } from '../../../stores/call';
 import { errorText } from '../../../stores/ui';
@@ -33,6 +34,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const volumesRef = useRef<Record<string, number>>({});
 
   const [status, setStatus] = useState<CallStatus>(preview ? 'connected' : 'connecting');
+  /** Momento en que entraste; una reconexión no lo reinicia. */
+  const [startedAt, setStartedAt] = useState<number | null>(preview ? Date.now() : null);
   const [grants, setGrants] = useState({ canSpeak: preview, canStream: preview });
   const [people, setPeople] = useState<Person[]>([]);
   const [speaking, setSpeaking] = useState<string[]>([]);
@@ -84,15 +87,16 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       setVideos(next);
     };
     const refreshRooms = () => void qc.invalidateQueries({ queryKey: ['voice-occupants', serverId] });
+    const screenSound = (pub: TrackPublication, on: boolean) => { if (isCurrent(room) && pub.source === Track.Source.ScreenShare) playSound(on ? 'screenOn' : 'screenOff'); };
     const drop = (pub: TrackPublication) => sync(pub.trackSid);
     room
-      .on(RoomEvent.ParticipantConnected, () => { sync(); applyVolumes(room); refreshRooms(); })
-      .on(RoomEvent.ParticipantDisconnected, () => { sync(); refreshRooms(); })
+      .on(RoomEvent.ParticipantConnected, () => { if (isCurrent(room)) playSound('join'); sync(); applyVolumes(room); refreshRooms(); })
+      .on(RoomEvent.ParticipantDisconnected, () => { if (isCurrent(room)) playSound('leave'); sync(); refreshRooms(); })
       .on(RoomEvent.ActiveSpeakersChanged, (list) => { if (isCurrent(room)) setSpeaking(list.map((p) => p.identity)); })
-      .on(RoomEvent.LocalTrackPublished, () => sync())
-      .on(RoomEvent.LocalTrackUnpublished, (pub: LocalTrackPublication) => drop(pub))
-      .on(RoomEvent.TrackPublished, () => sync())
-      .on(RoomEvent.TrackUnpublished, drop)
+      .on(RoomEvent.LocalTrackPublished, (pub) => { screenSound(pub, true); sync(); })
+      .on(RoomEvent.LocalTrackUnpublished, (pub: LocalTrackPublication) => { screenSound(pub, false); drop(pub); })
+      .on(RoomEvent.TrackPublished, (pub) => { screenSound(pub, true); sync(); })
+      .on(RoomEvent.TrackUnpublished, (pub) => { screenSound(pub, false); drop(pub); })
       .on(RoomEvent.TrackMuted, () => sync())
       .on(RoomEvent.TrackUnmuted, () => sync())
       .on(RoomEvent.Reconnecting, () => { if (isCurrent(room)) setStatus('reconnecting'); })
@@ -134,6 +138,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       setGrants({ canSpeak: grant.canSpeak, canStream: grant.canStream });
       setBlockedAudio(!room.canPlaybackAudio);
       setStatus('connected');
+      setStartedAt((t) => t ?? Date.now());
+      playSound('join');
       sync();
       applyVolumes(room);
       refreshRooms();
@@ -241,6 +247,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       roomRef.current = null;
       mic.current?.close();
       mic.current = null;
+      if (room?.state === ConnectionState.Connected) playSound('leave');
       void room?.disconnect();
     };
   }, []);
@@ -299,7 +306,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const talker = speakers.find((id) => id !== me?.id) ?? speakers[0];
 
   return {
-    status, ...grants, tiles, busy, error, audioRef,
+    status, startedAt, ...grants, tiles, busy, error, audioRef,
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,

@@ -8,6 +8,17 @@ import { PrismaService } from '../core/prisma.service';
 export class VoiceService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Saca a alguien de las salas de una comunidad (expulsión o aislamiento). No falla si LiveKit no responde. */
+  async disconnect(serverId: string, userId: string): Promise<void> {
+    const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = process.env;
+    if (!url || !key || !secret) return;
+    const channels = await this.prisma.channel.findMany({ where: { serverId, type: 'VOICE' }, select: { id: true } });
+    const host = new URL(url);
+    host.protocol = host.protocol === 'wss:' ? 'https:' : 'http:';
+    const livekit = new RoomServiceClient(host.origin, key, secret);
+    await Promise.allSettled(channels.map((c) => livekit.removeParticipant('voice-' + c.id, userId)));
+  }
+
   /** Quién está en cada canal de voz. El llamante ya comprobó que esos canales son visibles. */
   async occupants(channelIds: string[]): Promise<Record<string, VoiceOccupant[]>> {
     const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = process.env;

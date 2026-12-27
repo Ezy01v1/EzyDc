@@ -1,6 +1,7 @@
 import type { DmChannelDto, InviteDto, MemberDto, Page, RelationshipDto, UserPublic } from '@ezydc/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
 import { Modal } from '../../../components/Modal';
 import { api } from '../../../lib/api';
@@ -10,6 +11,7 @@ import { errorText, toast } from '../../../stores/ui';
 import { FieldError } from './AddServerModal';
 
 export function InviteModal({ serverId, serverName, onClose }: { serverId: string; serverName: string; onClose: () => void }) {
+  const navigate = useNavigate();
   const [sent, setSent] = useState<string[]>([]);
   const invite = useQuery({
     queryKey: ['invite-create', serverId],
@@ -27,7 +29,7 @@ export function InviteModal({ serverId, serverName, onClose }: { serverId: strin
     try {
       const dm = await api<DmChannelDto>('/users/me/channels', { method: 'POST', body: { recipientIds: [user.id] } });
       await api(`/channels/${dm.id}/messages`, { method: 'POST', body: { content: `Te invito a ${serverName}: ${url}` } });
-      toast(`Invitación enviada a ${displayName(user)}`);
+      toast(`Invitación enviada a ${displayName(user)}`, 'ok', { label: 'Ver chat', run: () => { onClose(); void navigate(`/channels/@me/${dm.id}`); } });
     } catch (e) {
       setSent((s) => s.filter((x) => x !== user.id));
       toast(errorText(e), 'error');

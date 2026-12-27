@@ -6,6 +6,8 @@ import {
   CodeInput,
   ChangePasswordInput,
   EnableTwoFactorInput,
+  ForgotPasswordInput,
+  ResetPasswordInput,
   IdParam,
   DisableTwoFactorInput,
   LoginInput,
@@ -154,6 +156,18 @@ export class AuthController {
   @Post('sessions/revoke-others')
   @HttpCode(204)
   revokeOthers(@CurrentUser() userId: string, @Req() req: Request) { return this.auth.revokeSessions(userId, req.user!.sessionId); }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 900_000 } }) // 5 correos cada 15 min por IP
+  @HttpCode(204)
+  @Post('forgot')
+  forgot(@Body(new ZodPipe(ForgotPasswordInput)) body: ForgotPasswordInput): void { this.auth.requestReset(body.email); }
+
+  @Public()
+  @Throttle(STRICT)
+  @HttpCode(204)
+  @Post('reset')
+  reset(@Body(new ZodPipe(ResetPasswordInput)) body: ResetPasswordInput): Promise<void> { return this.auth.resetPassword(body.token, body.password); }
 
   @Post('password')
   @Throttle(STRICT)

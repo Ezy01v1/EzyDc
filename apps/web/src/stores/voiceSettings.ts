@@ -36,6 +36,8 @@ export interface VoiceSettings {
   screenAudio: boolean;
   joinMuted: boolean;
   joinCameraOff: boolean;
+  /** Sonidos al entrar, salir, compartir pantalla y recibir mensajes. */
+  sounds: boolean;
 }
 
 export const MIN_SENSITIVITY = -80;
@@ -59,6 +61,7 @@ export const VOICE_DEFAULTS: VoiceSettings = {
   screenAudio: false,
   joinMuted: true,
   joinCameraOff: true,
+  sounds: true,
 };
 
 const KEY = 'ezydc:voice:v1';
@@ -71,7 +74,7 @@ export function parseVoiceSettings(value: unknown): VoiceSettings {
   const range = (v: unknown, min: number, max: number, fallback: number) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   for (const k of ['inputId', 'outputId', 'cameraId'] as const) if (typeof p[k] === 'string') out[k] = p[k];
-  for (const k of ['noiseSuppression', 'echoCancellation', 'autoGainControl', 'mirrorCamera', 'screenAudio', 'joinMuted', 'joinCameraOff'] as const)
+  for (const k of ['noiseSuppression', 'echoCancellation', 'autoGainControl', 'mirrorCamera', 'screenAudio', 'joinMuted', 'joinCameraOff', 'sounds'] as const)
     if (typeof p[k] === 'boolean') out[k] = p[k];
   if (typeof p.pttKey === 'string' && p.pttKey) out.pttKey = p.pttKey;
   if (p.mode === 'ptt') out.mode = 'ptt';

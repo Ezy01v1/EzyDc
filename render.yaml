@@ -38,6 +38,9 @@ services:
       - { key: R2_SECRET_ACCESS_KEY, sync: false }
       - { key: R2_BUCKET, sync: false }
       - { key: R2_PUBLIC_URL, sync: false }
+      # Correo para «Olvidé mi contraseña». Sin ellas la opción no aparece.
+      - { key: BREVO_API_KEY, sync: false }
+      - { key: MAIL_FROM, sync: false }
       - { key: VAPID_PUBLIC_KEY, sync: false }
       - { key: VAPID_PRIVATE_KEY, sync: false }
       - { key: VAPID_SUBJECT, sync: false }

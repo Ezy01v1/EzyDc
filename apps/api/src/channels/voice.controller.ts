@@ -1,10 +1,11 @@
-import { Controller, ForbiddenException, Get, Header, NotFoundException, Param, Post, ServiceUnavailableException } from '@nestjs/common';
-import { hasPermission, IdParam, Permission, type VoiceOccupant } from '@ezydc/shared';
+import { Body, Controller, HttpCode, ForbiddenException, Get, Header, NotFoundException, Param, Post, ServiceUnavailableException } from '@nestjs/common';
+import { hasPermission, IdParam, MusicActionInput, type MusicState, Permission, type VoiceOccupant } from '@ezydc/shared';
 import { AccessToken, TrackSource } from 'livekit-server-sdk';
 import { CurrentUser } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { PermissionsService } from '../core/permissions.service';
 import { PrismaService } from '../core/prisma.service';
+import { MusicService } from './music.service';
 import { VoiceService } from './voice.service';
 
 @Controller('voice')
@@ -13,6 +14,7 @@ export class VoiceController {
     private readonly permissions: PermissionsService,
     private readonly prisma: PrismaService,
     private readonly voice: VoiceService,
+    private readonly music: MusicService,
   ) {}
 
   @Get('servers/:serverId/occupants')
@@ -24,6 +26,25 @@ export class VoiceController {
       channels.map(async ({ id }) => hasPermission((await this.permissions.channelPermissions(id, userId)).perms, Permission.VIEW_CHANNEL)),
     );
     return this.voice.occupants(channels.filter((_, i) => visible[i]).map((c) => c.id));
+  }
+
+  @Get(':channelId/music')
+  @Header('Cache-Control', 'no-store')
+  async musicState(@Param('channelId', new ZodPipe(IdParam)) channelId: string, @CurrentUser() userId: string): Promise<MusicState> {
+    await this.voiceChannel(channelId, userId);
+    return this.music.get(channelId);
+  }
+
+  @Post(':channelId/music')
+  @HttpCode(200)
+  async musicAction(@Param('channelId', new ZodPipe(IdParam)) channelId: string, @CurrentUser() userId: string, @Body(new ZodPipe(MusicActionInput)) body: MusicActionInput): Promise<MusicState> {
+    return this.music.act(await this.voiceChannel(channelId, userId, Permission.SPEAK), userId, body);
+  }
+
+  private async voiceChannel(channelId: string, userId: string, ...flags: bigint[]) {
+    const meta = await this.permissions.assertChannel(channelId, userId, Permission.CONNECT, ...flags);
+    if (meta.type !== 'VOICE') throw new NotFoundException('Canal de voz no encontrado');
+    return meta;
   }
 
   @Post(':channelId/token')

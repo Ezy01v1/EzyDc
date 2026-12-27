@@ -14,6 +14,7 @@ import './stores/appearance';
 // Code splitting por ruta: el login no descarga la app y viceversa.
 const LoginPage = lazy(() => import('./features/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage'));
+const ResetPage = lazy(() => import('./features/auth/ResetPage'));
 const AppLayout = lazy(() => import('./features/app/AppLayout'));
 const InvitePage = lazy(() => import('./features/invite/InvitePage'));
 
@@ -40,6 +41,7 @@ const withSuspense = (node: ReactNode) => <Suspense fallback={<Splash />}>{node}
 const router = createBrowserRouter([
   { path: '/login', element: withSuspense(<GuestOnly><LoginPage /></GuestOnly>) },
   { path: '/register', element: withSuspense(<GuestOnly><RegisterPage /></GuestOnly>) },
+  { path: '/recuperar', element: withSuspense(<ResetPage />) },
   { path: '/invite/:code', element: withSuspense(<RequireAuth><InvitePage /></RequireAuth>) },
   {
     // Un solo diseño para toda la app: así la llamada sigue viva al cambiar de sección.
