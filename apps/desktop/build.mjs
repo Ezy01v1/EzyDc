@@ -1,6 +1,6 @@
 // Empaqueta el programa. Dirección de la web: EZYDC_APP_URL o "appUrl" de package.json.
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { build } from 'esbuild';
 
@@ -28,6 +28,6 @@ copyFileSync('build/icon.png', 'dist/icon.png');
 copyFileSync('build/tray.png', 'dist/tray.png');
 if (process.platform === 'win32') {
   const csc = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-  execFileSync(csc, ['/nologo', '/optimize+', '/out:dist/ptt-monitor.exe', 'src/ptt-monitor.cs'], { stdio: 'inherit' });
+  execFileSync(csc, ['/nologo', '/optimize+', `/out:${resolve('dist', 'ptt-monitor.exe')}`, resolve('src', 'ptt-monitor.cs')], { stdio: 'inherit' });
 }
 console.log(`Programa preparado para ${url}`);
