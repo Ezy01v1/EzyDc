@@ -137,9 +137,10 @@ export const MessageQuery = z
   .object({
     before: uuid.optional(),
     after: uuid.optional(),
+    around: uuid.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
-  .refine((q) => !(q.before && q.after), 'Usa before o after, no ambos');
+  .refine((q) => [q.before, q.after, q.around].filter(Boolean).length <= 1, 'Usa un solo cursor');
 export type MessageQuery = z.infer<typeof MessageQuery>;
 
 export const PageQuery = z.object({
@@ -149,6 +150,7 @@ export const PageQuery = z.object({
 export type PageQuery = z.infer<typeof PageQuery>;
 
 export const CreateInviteInput = z.object({
+  channelId: uuid.optional(),
   maxUses: z.number().int().min(0).max(1000).optional(), // 0 / ausente = ilimitado
   maxAgeSeconds: z.number().int().min(0).max(7 * 86400).default(86400), // 0 = nunca expira
 });
@@ -293,7 +295,15 @@ export const WordFilterInput = z.object({ pattern: z.string().trim().min(2).max(
 export type WordFilterInput = z.infer<typeof WordFilterInput>;
 export const UpdateServerInput = z.object({ name: z.string().trim().min(2).max(100).optional(), description: z.string().trim().max(300).nullable().optional() }).refine((v) => Object.keys(v).length > 0, 'Nada que actualizar');
 export type UpdateServerInput = z.infer<typeof UpdateServerInput>;
-export const SearchMessagesQuery = z.object({ q: z.string().trim().min(2).max(100), before: uuid.optional(), limit: z.coerce.number().int().min(1).max(50).default(25) });
+export const SearchMessagesQuery = z.object({
+  q: z.string().trim().min(2).max(100),
+  before: uuid.optional(),
+  channelId: uuid.optional(),
+  authorId: uuid.optional(),
+  fromDate: z.string().date().optional(),
+  toDate: z.string().date().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(25),
+}).refine((q) => !q.fromDate || !q.toDate || q.fromDate <= q.toDate, 'Revisa el intervalo de fechas');
 export type SearchMessagesQuery = z.infer<typeof SearchMessagesQuery>;
 
 export const ForgotPasswordInput = z.object({ email: z.string().trim().toLowerCase().email().max(254) });

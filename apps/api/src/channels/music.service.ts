@@ -62,18 +62,25 @@ export class MusicService {
       case 'play':
       case 'pause': {
         const playing = input.action === 'play';
-        if (!s.current || s.playing === playing) return false;
+        if (!s.current || (input.itemId && s.current.id !== input.itemId) || s.playing === playing) return false;
         Object.assign(s, { positionMs: this.position(s), playing, at: Date.now() });
         return true;
       }
       case 'seek':
-        if (!s.current) return false;
+        if (!s.current || (input.itemId && s.current.id !== input.itemId)) return false;
         Object.assign(s, { positionMs: input.positionMs, at: Date.now() });
         return true;
       case 'next':
         if (s.current?.id !== input.itemId) return false;
         start(s.queue.shift() ?? null);
         return true;
+      case 'move': {
+        const index = s.queue.findIndex((song) => song.id === input.itemId);
+        const target = index + (input.direction === 'up' ? -1 : 1);
+        if (index < 0 || target < 0 || target >= s.queue.length) return false;
+        [s.queue[index], s.queue[target]] = [s.queue[target]!, s.queue[index]!];
+        return true;
+      }
       case 'remove': {
         const before = s.queue.length;
         s.queue = s.queue.filter((x) => x.id !== input.itemId);

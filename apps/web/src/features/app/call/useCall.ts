@@ -12,11 +12,12 @@ import { useAuth } from '../../../stores/auth';
 import type { CallDestination } from '../../../stores/call';
 import { errorText } from '../../../stores/ui';
 import { screenQuality, useVoiceSettings } from '../../../stores/voiceSettings';
+import { DirectScreen, type DirectView } from './directScreen';
 import { mediaError } from './useDevices';
 
 export type CallStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 interface Person { id: string; micMuted: boolean }
-export interface Tile { key: string; user: UserPublic | null; label: string; track?: Track; screen: boolean; me: boolean; speaking: boolean; micMuted: boolean }
+export interface Tile { key: string; user: UserPublic | null; label: string; track?: Track; stream?: MediaStream; screen: boolean; me: boolean; speaking: boolean; micMuted: boolean }
 
 interface Grant { url: string; token: string; canSpeak: boolean; canStream: boolean }
 
@@ -28,6 +29,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const latest = useRef(settings);
   latest.current = settings;
   const roomRef = useRef<Room | null>(null);
+  const directRef = useRef<DirectScreen | null>(null);
+  const [direct, setDirect] = useState<DirectView | null>(null);
   const mic = useRef<MicPipeline | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
   const deafenedRef = useRef(false);
@@ -50,6 +53,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   /** Programa de Windows: ventana abierta para elegir qué compartir. */
+  const [pickingDirect, setPickingDirect] = useState(false);
   const [picking, setPicking] = useState<((choice: { id: string; audio: boolean } | null) => void) | null>(null);
 
   const { data: members } = useQuery({ queryKey: qk.members(serverId), queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`), staleTime: 60_000 });
@@ -71,8 +75,14 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     setError('');
     setStatus('connecting');
     const s = latest.current;
-    const room = new Room({ ...(s.outputId ? { audioOutput: { deviceId: s.outputId } } : {}) });
+    const room = new Room({
+      adaptiveStream: { pauseVideoInBackground: false },
+      dynacast: true,
+      ...(s.outputId ? { audioOutput: { deviceId: s.outputId } } : {}),
+    });
     roomRef.current = room;
+    const directScreen = new DirectScreen(room, (value) => { if (isCurrent(room)) setDirect(value); }, setError);
+    directRef.current = directScreen;
 
     const sync = (excluded?: string) => {
       if (!isCurrent(room)) return;
@@ -118,7 +128,10 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       .on(RoomEvent.AudioPlaybackStatusChanged, () => { if (isCurrent(room)) setBlockedAudio(!room.canPlaybackAudio); })
       .on(RoomEvent.Disconnected, () => {
         if (!isCurrent(room)) return;
+        directScreen.dispose();
+        directRef.current = null;
         roomRef.current = null;
+        setDirect(null);
         closeMic();
         audioRef.current?.replaceChildren();
         setVideos(new Map());
@@ -146,7 +159,9 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       if (grant.canSpeak && !latest.current.joinMuted) await openMic(room).catch((e) => setError(mediaError(e, 'micrófono')));
       if (grant.canStream && !latest.current.joinCameraOff && isCurrent(room)) await setCamera(room, true).catch((e) => setError(mediaError(e, 'cámara')));
     } catch (e) {
+      directScreen.dispose();
       if (isCurrent(room)) {
+        directRef.current = null;
         roomRef.current = null;
         setError(errorText(e, 'No se pudo conectar a la sala'));
         setStatus('disconnected');
@@ -198,7 +213,37 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
 
   const toggleMic = () => (preview ? setMicOn((v) => !v) : void act((room) => (mic.current ? stopMic(room) : openMic(room)), (e) => mediaError(e, 'micrófono')));
   const toggleCamera = () => (preview ? setCameraOn((v) => !v) : void act((room) => setCamera(room, !room.localParticipant.isCameraEnabled), (e) => mediaError(e, 'cámara')));
+  const startDirect = () => void act(async (room) => {
+    const controller = directRef.current;
+    const peer = [...room.remoteParticipants.keys()][0];
+    if (!controller || !peer || room.remoteParticipants.size !== 1 || room.localParticipant.isScreenShareEnabled) throw new Error('La pantalla directa requiere un solo espectador.');
+    if (desktop) {
+      setPickingDirect(true);
+      const choice = await new Promise<{ id: string; audio: boolean } | null>((resolve) => setPicking(() => resolve));
+      setPicking(null);
+      setPickingDirect(false);
+      if (!choice || !isCurrent(room)) return;
+      await desktop.chooseSource(choice.id, false);
+    }
+    const { screen, screenPriority } = latest.current;
+    const q = screenQuality(screen);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: {
+        width: { ideal: q.width, max: q.width }, height: { ideal: q.height, max: q.height },
+        frameRate: { ideal: q.fps, max: q.fps },
+      }, audio: false });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'NotAllowedError') return;
+      throw e;
+    }
+    if (!isCurrent(room)) { stream.getTracks().forEach((t) => t.stop()); return; }
+    stream.getVideoTracks().forEach((track) => { track.contentHint = screenPriority; });
+    await controller.start(stream, peer, q.bitrate, q.fps, screenPriority);
+  }, (e) => e instanceof Error ? e.message : 'No se pudo iniciar la pantalla directa');
+
   const toggleScreen = () => {
+    if (direct?.local) { directRef.current?.stop(); return; }
     if (preview) return setScreenOn((v) => !v);
     void act(async (room) => {
       const { screen, screenPriority } = latest.current;
@@ -245,6 +290,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       cancelled = true;
       const room = roomRef.current;
       roomRef.current = null;
+      directRef.current?.dispose();
+      directRef.current = null;
       mic.current?.close();
       mic.current = null;
       if (room?.state === ConnectionState.Connected) playSound('leave');
@@ -274,21 +321,36 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     if (!ptt || !micOn) return;
     const hold = (on: boolean) => { mic.current?.setHeld(on); setTalking(on); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== settings.pttKey || isTyping(e.target)) return;
+      if (e.code !== settings.pttKey) return;
+      if (e.type === 'keyup') { hold(false); return; }
+      if (isTyping(e.target)) return;
       e.preventDefault(); // la barra espaciadora no debe pulsar botones ni hacer scroll
-      if (!e.repeat) hold(e.type === 'keydown');
+      if (!e.repeat) hold(true);
     };
     const release = () => hold(false);
+    let off: (() => void) | undefined;
+    let active = true;
+    if (settings.backgroundPtt && desktop?.setPtt && desktop.onPtt && status === 'connected') {
+      off = desktop.onPtt((held) => { if (!document.hasFocus() || !held) hold(held); });
+      void desktop.setPtt(settings.pttKey).catch(() => false).then((ready) => {
+        if (active && !ready) setError('No se pudo usar esta tecla en segundo plano. Sigue disponible con ezyDC en primer plano.');
+      });
+    }
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
     window.addEventListener('blur', release);
     return () => {
+      active = false;
+      if (off) {
+        off();
+        void desktop?.setPtt?.(null).catch(() => {});
+      }
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('blur', release);
       release();
     };
-  }, [ptt, micOn, settings.pttKey]);
+  }, [ptt, micOn, settings.pttKey, settings.backgroundPtt, status]);
 
   const shown: Person[] = preview ? [...names.keys()].filter((id) => id !== me?.id).slice(0, 3).map((id, i) => ({ id, micMuted: i > 0 })) : people;
   const speakers = preview ? shown.slice(0, 1).map((p) => p.id) : speaking;
@@ -300,7 +362,9 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     const label = mine ? 'Tú' : nameOf(id);
     const screenKey = `${id}:${Track.Source.ScreenShare}`;
     const list: Tile[] = [{ ...base, key: `${id}:${Track.Source.Camera}`, label, track: videos.get(`${id}:${Track.Source.Camera}`), screen: false }];
+    const stream = direct?.local === mine && (mine || direct.peerId === id) ? direct.stream : undefined;
     if (videos.has(screenKey)) list.push({ ...base, key: screenKey, label: mine ? 'Tu pantalla' : `Pantalla de ${label}`, track: videos.get(screenKey), screen: true, speaking: false });
+    if (stream) list.push({ ...base, key: `${screenKey}:direct`, label: mine ? "Tu pantalla directa" : `Pantalla directa de ${label}`, stream, screen: true, speaking: false });
     return list;
   });
   const talker = speakers.find((id) => id !== me?.id) ?? speakers[0];
@@ -310,8 +374,9 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
-    micOn, talking, ptt, cameraOn, screenOn, deafened, volumes, blockedAudio, picking,
+    micOn, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
     toggleMic, toggleCamera, toggleScreen, toggleDeafen, setVolume,
+    startDirect, acceptDirect: () => void directRef.current?.accept(), stopDirect: () => directRef.current?.stop(),
     startAudio: () => void roomRef.current?.startAudio().catch(() => setError('No se pudo activar el sonido')),
     retry: () => void join(),
     isLive: preview || roomRef.current?.state === ConnectionState.Connected,

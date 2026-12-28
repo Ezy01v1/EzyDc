@@ -44,11 +44,12 @@ export function parseMusicLink(text: string): { source: MusicSource; ref: string
 
 export const MusicActionInput = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add'), url: z.string().trim().max(2048) }),
-  z.object({ action: z.literal('play') }),
-  z.object({ action: z.literal('pause') }),
-  z.object({ action: z.literal('seek'), positionMs: z.number().int().min(0).max(86_400_000) }),
+  z.object({ action: z.literal('play'), itemId: z.string().uuid().optional() }),
+  z.object({ action: z.literal('pause'), itemId: z.string().uuid().optional() }),
+  z.object({ action: z.literal('seek'), itemId: z.string().uuid().optional(), positionMs: z.number().int().min(0).max(86_400_000) }),
   // Con el id de lo que sonaba: si varias personas avisan a la vez del final, solo salta una.
   z.object({ action: z.literal('next'), itemId: z.string().uuid() }),
+  z.object({ action: z.literal('move'), itemId: z.string().uuid(), direction: z.enum(['up', 'down']) }),
   z.object({ action: z.literal('remove'), itemId: z.string().uuid() }),
   z.object({ action: z.literal('stop') }),
 ]);

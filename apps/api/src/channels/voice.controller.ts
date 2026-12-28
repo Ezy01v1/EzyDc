@@ -69,7 +69,7 @@ export class VoiceController {
       canSubscribe: true,
       canPublish: sources.length > 0,
       canPublishSources: sources,
-      canPublishData: false,
+      canPublishData: true, // Señalización dirigida entre participantes de la sala.
     });
     return { url, token: await token.toJwt(), canSpeak, canStream };
   }

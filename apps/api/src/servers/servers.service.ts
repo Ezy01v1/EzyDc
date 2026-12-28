@@ -207,11 +207,16 @@ export class ServersService {
 
   async createInvite(serverId: string, userId: string, input: CreateInviteInput): Promise<InviteDto> {
     await this.perms.assertServer(serverId, userId, Permission.CREATE_INVITE);
+    if (input.channelId) {
+      const target = await this.perms.assertChannel(input.channelId, userId);
+      if (target.serverId !== serverId || !['TEXT', 'ANNOUNCEMENT'].includes(target.type)) throw new NotFoundException('Canal no encontrado');
+    }
     const inv = await this.prisma.invite.create({
       data: {
         code: randomCode(8),
         serverId,
         inviterId: userId,
+        channelId: input.channelId,
         maxUses: input.maxUses || null,
         expiresAt: input.maxAgeSeconds ? new Date(Date.now() + input.maxAgeSeconds * 1000) : null,
       },
@@ -239,12 +244,19 @@ export class ServersService {
     return { code, server: { ...server, memberCount: _count.members }, expiresAt: inv.expiresAt?.toISOString() ?? null };
   }
 
-  async joinByInvite(code: string, userId: string): Promise<ServerSummary> {
+  async joinByInvite(code: string, userId: string): Promise<ServerSummary & { destinationId: string | null }> {
     const preview = await this.previewInvite(code);
     const serverId = preview.server.id;
+    const destination = async () => {
+      const invite = await this.prisma.invite.findUnique({ where: { code }, select: { channelId: true } });
+      const channelId = invite?.channelId;
+      if (!channelId) return null;
+      const access = await this.perms.channelPermissions(channelId, userId).catch(() => null);
+      return access && hasPermission(access.perms, Permission.VIEW_CHANNEL) ? channelId : null;
+    };
 
     const existing = await this.prisma.member.findUnique({ where: { serverId_userId: { serverId, userId } } });
-    if (existing) return toServerSummary(preview.server);
+    if (existing) return { ...toServerSummary(preview.server), destinationId: await destination() };
 
     const banned = await this.prisma.ban.findUnique({ where: { serverId_userId: { serverId, userId } } });
     if (banned) throw new ForbiddenException('Estás baneado de este servidor');
@@ -274,7 +286,7 @@ export class ServersService {
         presence: 'ONLINE',
       },
     });
-    return toServerSummary(preview.server);
+    return { ...toServerSummary(preview.server), destinationId: await destination() };
   }
 
   private async channelRooms(serverId: string): Promise<string[]> {

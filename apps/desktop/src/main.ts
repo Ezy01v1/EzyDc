@@ -1,8 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, desktopCapturer, ipcMain, type IpcMainInvokeEvent, type IpcMainEvent, Menu, Notification, screen, session, shell, Tray } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { virtualKey } from './ptt';
 import { isAllowedPermission, isAppUrl, isExternalUrl } from './security';
 
 /** Dirección de la web publicada; la fija build.mjs al compilar. */
@@ -14,6 +16,43 @@ const file = (name: string) => join(__dirname, name);
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
+let ptt: ChildProcessWithoutNullStreams | null = null;
+let pttKey: number | undefined;
+
+function stopPtt() {
+  const process = ptt;
+  ptt = null;
+  pttKey = undefined;
+  process?.kill();
+  if (win && !win.webContents.isDestroyed()) win.webContents.send('ptt:held', false);
+}
+
+function startPtt(key: number): boolean {
+  if (key === pttKey && ptt) return true;
+  stopPtt();
+  const executable = app.isPackaged
+    ? join(process.resourcesPath, 'app.asar.unpacked', 'dist', 'ptt-monitor.exe')
+    : file('ptt-monitor.exe');
+  if (process.platform !== 'win32' || !existsSync(executable)) return false;
+  const monitor = spawn(executable, [String(key)], { windowsHide: true });
+  ptt = monitor;
+  pttKey = key;
+  monitor.stdin.on('error', () => { if (ptt === monitor) stopPtt(); });
+  monitor.stderr.resume();
+  let buffer = '';
+  monitor.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    if (ptt !== monitor) return;
+    buffer += chunk;
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (win && !win.isFocused() && !win.webContents.isDestroyed()) win.webContents.send('ptt:held', line.trim() === '1');
+    }
+  });
+  monitor.once('error', () => { if (ptt === monitor) stopPtt(); });
+  monitor.once('exit', () => { if (ptt === monitor) stopPtt(); });
+  return true;
+}
 /**
  * Sonido del ordenador SIN el de la propia llamada (si no, los demás se oirían con eco).
  * Electron solo documenta `loopback`, pero entrega este nombre a Chromium tal cual; exige Windows 10 2004.
@@ -83,10 +122,10 @@ function createWindow(): void {
   const { webContents } = win;
   webContents.setWindowOpenHandler(({ url, frameName }) => {
     // Ventana mini de la llamada: vacía, la rellena la propia web y queda siempre a la vista.
-    if (url === 'about:blank' && frameName === 'ezydc-mini' && isAppUrl(webContents.getURL(), APP_ORIGIN)) {
+    if (url === 'about:blank' && (frameName === 'ezydc-mini' || frameName === 'ezydc-mini-auto') && isAppUrl(webContents.getURL(), APP_ORIGIN)) {
       return {
         action: 'allow',
-        overrideBrowserWindowOptions: { width: 380, height: 290, minWidth: 260, minHeight: 200, alwaysOnTop: true, autoHideMenuBar: true, minimizable: false, maximizable: false, fullscreenable: false, icon: file('icon.png'), backgroundColor: '#0f1113', title: 'Llamada · ezyDC' },
+        overrideBrowserWindowOptions: { width: 380, height: 290, minWidth: 260, minHeight: 200, show: frameName === 'ezydc-mini', alwaysOnTop: true, autoHideMenuBar: true, minimizable: false, maximizable: false, fullscreenable: false, icon: file('icon.png'), backgroundColor: '#0f1113', title: 'Llamada · ezyDC' },
       };
     }
     openExternal(url);
@@ -121,11 +160,17 @@ function createWindow(): void {
   win.on('hide', hidden(true));
   win.on('restore', hidden(false));
   win.on('show', hidden(false));
-  webContents.on('did-create-window', (child) => {
+  webContents.on('did-create-window', (child, { frameName }) => {
     child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     child.webContents.on('will-navigate', (e) => e.preventDefault());
+    if (frameName === 'ezydc-mini-auto') child.showInactive();
   });
-  win.on('closed', () => { win = null; });
+  win.on('focus', () => { if (!webContents.isDestroyed()) webContents.send('ptt:held', false); });
+  win.on('closed', () => { win = null; stopPtt(); });
+  webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
+    if (isMainFrame && !inPlace) stopPtt();
+  });
+  webContents.on('render-process-gone', stopPtt);
   void win.loadURL(HOME).catch(() => {}); // did-fail-load ya muestra la página sin conexión
 }
 
@@ -144,6 +189,12 @@ function createTray(): void {
 const trusted = (e: IpcMainInvokeEvent | IpcMainEvent) => e.senderFrame !== null && e.senderFrame === win?.webContents.mainFrame && e.senderFrame.origin === APP_ORIGIN;
 
 function registerBridge(): void {
+  ipcMain.handle('ptt:set', (e, code: unknown) => {
+    if (!trusted(e)) return false;
+    if (code === null) { stopPtt(); return true; }
+    const key = virtualKey(code);
+    return key !== undefined && startPtt(key);
+  });
   ipcMain.handle('screen:list', async (e) => {
     if (!trusted(e)) return [];
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
@@ -192,7 +243,7 @@ app.setAppUserModelId('app.ezydc.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', show);
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; stopPtt(); });
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(() => {
     // Oculto, pero sus atajos (recargar y tamaño del texto) siguen funcionando.

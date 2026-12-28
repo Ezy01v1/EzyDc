@@ -1,4 +1,4 @@
-import type { DmChannelDto, InviteDto, MemberDto, Page, RelationshipDto, UserPublic } from '@ezydc/shared';
+import type { ChannelDto, DmChannelDto, InviteDto, MemberDto, Page, RelationshipDto, UserPublic } from '@ezydc/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -10,12 +10,13 @@ import { qk } from '../../../lib/queryClient';
 import { errorText, toast } from '../../../stores/ui';
 import { FieldError } from './AddServerModal';
 
-export function InviteModal({ serverId, serverName, onClose }: { serverId: string; serverName: string; onClose: () => void }) {
+export function InviteModal({ serverId, serverName, channels, onClose }: { serverId: string; serverName: string; channels: ChannelDto[]; onClose: () => void }) {
   const navigate = useNavigate();
   const [sent, setSent] = useState<string[]>([]);
+  const [channelId, setChannel] = useState("");
   const invite = useQuery({
-    queryKey: ['invite-create', serverId],
-    queryFn: () => api<InviteDto>(`/servers/${serverId}/invites`, { method: 'POST', body: { maxAgeSeconds: 7 * 86400 } }),
+    queryKey: ['invite-create', serverId, channelId],
+    queryFn: () => api<InviteDto>(`/servers/${serverId}/invites`, { method: 'POST', body: { maxAgeSeconds: 7 * 86400, ...(channelId ? { channelId } : {}) } }),
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -37,6 +38,10 @@ export function InviteModal({ serverId, serverName, onClose }: { serverId: strin
   }
   return (
     <Modal title="Invitar personas" onClose={onClose} footer={<button className="btn-primary" onClick={onClose}>Listo</button>}>
+      <label className="field"><span>Canal de llegada</span><select className="input" value={channelId} onChange={(e) => { setChannel(e.target.value); setSent([]); }}>
+        <option value="">Portada de la comunidad</option>
+        {channels.filter((c) => c.type === 'TEXT' || c.type === 'ANNOUNCEMENT').map((ch) => <option key={ch.id} value={ch.id}>#{ch.name}</option>)}
+      </select></label>
       <label className="field"><span>Enlace de invitación</span>
         <span className="flex gap-2"><input readOnly className="input" value={invite.isPending ? 'Generando…' : url} onFocus={(e) => e.target.select()} />
           <button type="button" className="btn-secondary" disabled={!url} onClick={() => void navigator.clipboard.writeText(url).then(() => toast('Enlace copiado'), () => toast('No se pudo copiar. Selecciónalo y cópialo a mano.', 'error'))}>Copiar</button></span>

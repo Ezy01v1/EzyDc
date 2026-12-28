@@ -16,13 +16,25 @@ test('shared music keeps the queue, the clock and skips only once', async (t) =>
   let s = await m.get();
   assert.equal(s.current.title, 'Canción'); assert.equal(s.queue.length, 2); assert.equal(s.playing, true);
   const first = s.current.id;
+  const lastInQueue = s.queue[1].id;
+  s = await m.act({ action: 'move', itemId: lastInQueue, direction: 'up' });
+  assert.equal(s.queue[0].id, lastInQueue);
+  assert.deepEqual(m.events.at(-1), ['MUSIC_UPDATE', s]);
   await m.act({ action: 'seek', positionMs: 60_000 });
   s = await m.act({ action: 'pause' });
   assert.ok(s.positionMs >= 60_000 && s.positionMs < 61_000);
+  assert.equal(s.playing, false);
+  assert.deepEqual(m.events.at(-1), ['MUSIC_UPDATE', s]);
+  s = await m.act({ action: 'play', itemId: first });
+  assert.equal(s.playing, true);
+  assert.deepEqual(m.events.at(-1), ['MUSIC_UPDATE', s]);
   // Dos personas avisan del final a la vez: avanza una sola canción.
   await Promise.all([m.act({ action: 'next', itemId: first }), m.act({ action: 'next', itemId: first })]);
   s = await m.get();
-  assert.notEqual(s.current.id, first); assert.equal(s.queue.length, 1); assert.equal(s.playing, true);
+  assert.equal(s.current.id, lastInQueue); assert.equal(s.queue.length, 1); assert.equal(s.playing, true);
+  const eventCount = m.events.length;
+  assert.equal((await m.act({ action: 'pause', itemId: first })).playing, true);
+  assert.equal(m.events.length, eventCount);
   await m.act({ action: 'stop' });
   assert.equal((await m.get()).current, null);
   assert.equal(m.events.at(-1)[0], 'MUSIC_UPDATE');

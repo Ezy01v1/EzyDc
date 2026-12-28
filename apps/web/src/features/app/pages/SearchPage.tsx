@@ -9,6 +9,7 @@ import { api } from '../../../lib/api';
 import { displayName, relativeTime } from '../../../lib/format';
 import { qk, queryClient } from '../../../lib/queryClient';
 import { addRecentSearch, clearRecentSearches, loadRecentSearches, normalize } from '../../../lib/search';
+import { messageLink } from '../../../lib/messageLink';
 import { errorText, toast } from '../../../stores/ui';
 import { dmTitle } from '../dms/DmView';
 import { openDm } from '../dms/NewDmModal';
@@ -28,6 +29,10 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind | 'all'>('all');
+  const [authorId, setAuthor] = useState('');
+  const [channelId, setChannel] = useState('');
+  const [fromDate, setFrom] = useState('');
+  const [toDate, setTo] = useState('');
   const [cursor, setCursor] = useState(0);
   const [recent, setRecent] = useState(loadRecentSearches);
   const list = useRef<HTMLDivElement>(null);
@@ -42,7 +47,9 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
     return () => window.clearTimeout(t);
   }, [query]);
   const wantsMessages = typed.length >= 2 && (kind === 'all' || kind === 'messages');
-  const found = useQuery({ queryKey: ['search-messages', typed], queryFn: ({ signal }) => api<Page<MessageSearchResult>>(`/search/messages?q=${encodeURIComponent(typed.slice(0, 100))}&limit=50`, { signal }), enabled: wantsMessages });
+  const filters = new URLSearchParams({ q: typed.slice(0, 100), limit: '50' });
+  for (const [name, value] of Object.entries({ authorId, channelId, fromDate, toDate })) if (value) filters.set(name, value);
+  const found = useQuery({ queryKey: ['search-messages', filters.toString()], queryFn: ({ signal }) => api<Page<MessageSearchResult>>(`/search/messages?${filters}`, { signal }), enabled: wantsMessages });
 
   const groups = useMemo(() => {
     if (!term) return [];
@@ -65,7 +72,7 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
       messages: (wantsMessages ? (found.data?.items ?? []) : []).map((m) => ({
         key: m.message.id, kind: 'messages', title: m.message.text, icon: 'chat',
         detail: `${m.message.author ? displayName(m.message.author) : 'Alguien'} en ${m.serverId ? `${m.channelType === 'THREAD' ? '' : '#'}${m.channelName} · ${m.serverName}` : (m.channelName ?? 'un grupo')} · ${relativeTime(m.message.createdAt)}`,
-        open: go(m.parentId ? `/channels/${m.serverId}/${m.parentId}?thread=${m.channelId}` : `/channels/${m.serverId ?? '@me'}/${m.channelId}`),
+        open: go(messageLink(m.serverId, m.channelId, m.message.id, m.parentId)),
       })),
     };
     return KINDS.filter((k) => kind === 'all' || kind === k.id).map((k) => ({
@@ -106,6 +113,17 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
         <button aria-pressed={kind === 'all'} onClick={() => setKind('all')}>Todo</button>
         {KINDS.map((k) => <button key={k.id} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>{k.label}</button>)}
       </div>
+      {kind === 'messages' && <div className="card two-columns p-3">
+        <label className="field"><span>Autor</span><select className="input" value={authorId} onChange={(e) => setAuthor(e.target.value)}>
+          <option value="">Cualquier autor</option>{[...new Map([...contacts, ...(found.data?.items.flatMap((m) => m.message.author ? [m.message.author] : []) ?? [])].map((u) => [u.id, u])).values()].map((u) => <option key={u.id} value={u.id}>{displayName(u)}</option>)}
+        </select></label>
+        <label className="field"><span>Canal</span><select className="input" value={channelId} onChange={(e) => setChannel(e.target.value)}>
+          <option value="">Cualquier canal</option>{details.flatMap((s) => s.channels.filter((c) => c.type === 'TEXT' || c.type === 'ANNOUNCEMENT').map((c) => <option key={c.id} value={c.id}>{s.name} · {c.name}</option>))}
+          {dms.map((d) => <option key={d.id} value={d.id}>{dmTitle(d)}</option>)}
+        </select></label>
+        <label className="field"><span>Desde (UTC)</span><input className="input" type="date" value={fromDate} max={toDate || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="field"><span>Hasta (UTC)</span><input className="input" type="date" value={toDate} min={fromDate || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+      </div>}
       {recent.length > 0 && !term && (
         <section className="recent">
           <h2 className="eyebrow">Búsquedas recientes</h2>

@@ -21,7 +21,7 @@ export class SearchService {
     const query = toSearchQuery(input.q);
     if (!query) return { items: [], next: null };
     const candidates = await this.prisma.channel.findMany({
-      where: { lastMessageId: { not: null }, OR: [{ participants: { some: { userId } } }, { type: { in: ['TEXT', 'ANNOUNCEMENT', 'THREAD'] }, server: { members: { some: { userId } } } }] },
+      where: { id: input.channelId, lastMessageId: { not: null }, OR: [{ participants: { some: { userId } } }, { type: { in: ['TEXT', 'ANNOUNCEMENT', 'THREAD'] }, server: { members: { some: { userId } } } }] },
       select: { id: true },
     });
     const allowed = await Promise.all(candidates.map(async (c) => {
@@ -36,6 +36,9 @@ export class SearchService {
       SELECT id FROM messages
       WHERE to_tsvector('simple'::regconfig, translate(lower(content), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) @@ to_tsquery('simple'::regconfig, ${query})
         AND channel_id = ANY(${ids}::uuid[])
+        ${input.authorId ? Prisma.sql`AND author_id = ${input.authorId}::uuid` : Prisma.empty}
+        ${input.fromDate ? Prisma.sql`AND created_at >= ${new Date(input.fromDate)}` : Prisma.empty}
+        ${input.toDate ? Prisma.sql`AND created_at < ${new Date(input.toDate)} + interval '1 day'` : Prisma.empty}
         ${input.before ? Prisma.sql`AND id < ${input.before}::uuid` : Prisma.empty}
       ORDER BY id DESC LIMIT ${input.limit}`;
     const rows = await this.prisma.message.findMany({

@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, memo, useMemo, useState } from 'react';
 import { Avatar } from '../../../components/Avatar';
+import { Menu, MenuItem } from '../../../components/Menu';
+import { Modal } from '../../../components/Modal';
 import { Icon } from '../../../components/Icon';
 import { api } from '../../../lib/api';
 import { plural } from '../../../lib/format';
@@ -24,14 +26,18 @@ export const MessageItem = memo(function MessageItem({
   message: m,
   grouped,
   canManage,
+  targeted,
 }: {
   message: ClientMessage;
   grouped: boolean;
   canManage: boolean;
+  targeted?: boolean;
 }) {
   const qc = useQueryClient();
   const me = useAuth((s) => s.user?.id);
   const [editing, setEditing] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
+  const [sendingReport, setSendingReport] = useState(false);
   const ctx = useChatContext();
   const { data: emojis = [] } = useMyEmojis();
   const [draft, setDraft] = useState(m.content);
@@ -82,6 +88,36 @@ export const MessageItem = memo(function MessageItem({
     } catch (e) { toast(errorText(e, 'No se pudo eliminar el mensaje'), 'error'); }
   }
 
+  async function saveReference() {
+    try {
+      await api(`/users/me/saved-messages/${m.id}`, { method: 'PUT' });
+      await qc.invalidateQueries({ queryKey: ['saved-messages'] });
+      toast('Mensaje guardado');
+    } catch (error) { toast(errorText(error), 'error'); }
+  }
+
+  async function togglePin() {
+    try {
+      await api(`/channels/${m.channelId}/messages/${m.id}/pin`, { method: 'PUT', body: { pinned: !m.pinned } });
+      patchMessage(qc, m.channelId, m.id, { pinned: !m.pinned });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['pins', m.channelId] }),
+        qc.invalidateQueries({ queryKey: ['message-context', m.channelId] }),
+      ]);
+      toast(m.pinned ? 'Mensaje desfijado' : 'Mensaje fijado');
+    } catch (error) { toast(errorText(error), 'error'); }
+  }
+
+  async function submitReport(reason: string) {
+    setSendingReport(true);
+    try {
+      await api(`/channels/${m.channelId}/messages/${m.id}/report`, { method: 'POST', body: { reason } });
+      setReport(null);
+      toast('Reporte enviado a moderación');
+    } catch (error) { toast(errorText(error), 'error'); }
+    finally { setSendingReport(false); }
+  }
+
   function onEditKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -93,7 +129,7 @@ export const MessageItem = memo(function MessageItem({
     <article
       className="message group"
       data-grouped={grouped || undefined}
-      data-highlighted={highlighted || undefined}
+      data-highlighted={(targeted || highlighted) || undefined}
       data-pending={m.pending || undefined}
       data-new={(Date.now() - new Date(m.createdAt).getTime() < 4000) || undefined}
     >
@@ -106,6 +142,7 @@ export const MessageItem = memo(function MessageItem({
       </div>
 
       <div className="min-w-0 flex-1">
+        {m.pinned && <span className="text-xs text-fg-subtle flex items-center gap-1"><Icon name="keep" size={14} />Mensaje fijado</span>}
         {m.replyTo && (
           <div className="quote">
             <strong>{displayName(m.replyTo.author)}</strong>
@@ -170,6 +207,11 @@ export const MessageItem = memo(function MessageItem({
               <Icon name="edit" size={18} />
             </ToolButton>
           )}
+          <Menu label="Más acciones del mensaje">
+            <MenuItem icon="keep" onClick={() => void saveReference()}>Guardar para mí</MenuItem>
+            {canManage && <MenuItem icon="keep" onClick={() => void togglePin()}>{m.pinned ? 'Desfijar' : 'Fijar para el canal'}</MenuItem>}
+            {ctx.serverId && !mine && <MenuItem icon="block" onClick={() => setReport('')}>Reportar mensaje</MenuItem>}
+          </Menu>
           {(mine || canManage) && (
             <ToolButton label="Eliminar" onClick={() => void remove()} danger>
               <Icon name="delete" size={18} />
@@ -177,6 +219,12 @@ export const MessageItem = memo(function MessageItem({
           )}
         </div>
       )}
+      {report !== null && <Modal title="Reportar mensaje" onClose={() => setReport(null)}
+        footer={<button type="submit" form={`report-${m.id}`} className="btn-primary" disabled={sendingReport || report.trim().length < 2}>Enviar reporte</button>}>
+        <form id={`report-${m.id}`} onSubmit={(e) => { e.preventDefault(); if (!sendingReport) void submitReport(report); }}>
+          <label className="field"><span>Motivo del reporte</span><textarea className="input" autoFocus rows={4} minLength={2} maxLength={512} required value={report} onChange={(e) => setReport(e.target.value)} /></label>
+        </form>
+      </Modal>}
     </article>
   );
 });

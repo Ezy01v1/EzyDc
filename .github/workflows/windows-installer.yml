@@ -1,0 +1,44 @@
+name: Instalador de Windows
+
+on:
+  push:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/windows-installer.yml'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: URL HTTPS de ezyDC para este instalador
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      EZYDC_APP_URL: ${{ inputs.app_url || vars.EZYDC_PREVIEW_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ezydc/desktop typecheck
+      - run: pnpm --filter @ezydc/desktop installer
+      - name: Verificar el monitor de pulsar para hablar
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'apps/desktop/release/win-unpacked/resources/app.asar.unpacked/dist/ptt-monitor.exe')) {
+            throw 'Falta el monitor de pulsar para hablar en el instalador.'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ezyDC-Windows-x64
+          path: apps/desktop/release/ezyDC-Instalador-*.exe
+          if-no-files-found: error

@@ -64,6 +64,17 @@ export class MessagesService {
    */
   async list(channelId: string, userId: string, q: MessageQuery): Promise<MessageDto[]> {
     await this.perms.assertChannel(channelId, userId, Permission.READ_MESSAGE_HISTORY);
+    if (q.around) {
+      const id = q.around;
+      const take = Math.floor((q.limit - 1) / 2);
+      const [target, previous, following] = await this.prisma.$transaction([
+        this.prisma.message.findFirst({ where: { channelId, id }, include: messageInclude }),
+        this.prisma.message.findMany({ where: { channelId, id: { lt: id } }, orderBy: { id: 'desc' }, take, include: messageInclude }),
+        this.prisma.message.findMany({ where: { channelId, id: { gt: id } }, orderBy: { id: 'asc' }, take: q.limit - 1 - take, include: messageInclude }),
+      ]);
+      if (!target) throw new NotFoundException('Mensaje no encontrado');
+      return this.withReactions([...previous.reverse(), target, ...following], userId);
+    }
     if (q.after) {
       const rows = await this.prisma.message.findMany({
         where: { channelId, id: { gt: q.after } },
@@ -206,7 +217,7 @@ export class MessagesService {
       : ch?.type === 'GROUP_DM'
         ? `${author} en ${ch.name ?? 'un grupo'}`
         : author;
-    const url = ch?.type === 'THREAD' && ch.parentId ? `/channels/${serverId}/${ch.parentId}?thread=${m.channelId}` : `/channels/${serverId ?? '@me'}/${m.channelId}`;
+    const url = ch?.type === 'THREAD' && ch.parentId ? `/channels/${serverId}/${ch.parentId}?thread=${m.channelId}&at=${m.id}` : `/channels/${serverId ?? '@me'}/${m.channelId}?at=${m.id}`;
     this.realtime.emit(userIds.map(room.user), 'NOTICE', { serverId, channelId: m.channelId, title, body, url });
     // Push solo a quien no tiene la app abierta (lo decide PushService).
     this.push.notify(userIds, { channelId: m.channelId, serverId }, {

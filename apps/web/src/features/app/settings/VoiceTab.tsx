@@ -1,3 +1,4 @@
+import { desktop } from '../../../lib/desktop';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/Icon';
 import { gbPerHour, keyLabel, MAX_SENSITIVITY, MIN_SENSITIVITY, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
@@ -55,11 +56,19 @@ export function VoiceTab() {
           <button role="radio" aria-checked={s.mode === 'open'} className="choice choice-tall" onClick={() => update({ mode: 'open' })}><strong>Voz abierta</strong><small>Te oyen siempre que el micrófono esté encendido.</small></button>
           <button role="radio" aria-checked={s.mode === 'ptt'} className="choice choice-tall" onClick={() => update({ mode: 'ptt' })}><strong>Pulsar para hablar</strong><small>Solo te oyen mientras mantienes una tecla.</small></button>
         </div>
-        {s.mode === 'ptt' ? <KeyPicker value={s.pttKey} onChange={(pttKey) => update({ pttKey })} /> : (
+        {s.mode === 'ptt' ? <>
+          <KeyPicker value={s.pttKey} onChange={(pttKey) => update({ pttKey })} />
+          {desktop?.setPtt && <SwitchRow title="Pulsar para hablar fuera de ezyDC" checked={s.backgroundPtt} onChange={(backgroundPtt) => update({ backgroundPtt })}>Usa la tecla asignada en Windows mientras juegas, con el micrófono de la llamada encendido.</SwitchRow>}
+        </> : (
           <label className="field"><span className="flex justify-between">Sensibilidad<output>{s.sensitivity <= MIN_SENSITIVITY ? 'Transmitir siempre' : `${s.sensitivity} dB`}</output></span>
             <input type="range" min={MIN_SENSITIVITY} max={MAX_SENSITIVITY} value={s.sensitivity} onChange={(e) => update({ sensitivity: Number(e.target.value) })} />
             <small>Más a la derecha hace falta hablar más alto. Prueba el micrófono: la marca del medidor es el límite.</small></label>
         )}
+      </section>
+
+      <section className="card settings-card">
+        <h2>Rendimiento</h2>
+        <SwitchRow title="Modo ligero" checked={s.lightMode} onChange={(lightMode) => update({ lightMode })}>Reduce las animaciones y apaga tus vistas previas de cámara y pantalla durante la llamada.</SwitchRow>
       </section>
 
       <section className="card settings-card">
@@ -128,7 +137,7 @@ function KeyPicker({ value, onChange }: { value: string; onChange: (code: string
   return (
     <div className="field"><span>Tecla asignada</span>
       <span className="flex gap-2"><span className="input" aria-live="polite">{listening ? 'Pulsa una tecla… (Esc cancela)' : keyLabel(value)}</span><button className="btn-secondary" onClick={() => setListening(!listening)}>{listening ? 'Cancelar' : 'Cambiar'}</button></span>
-      <small>Funciona mientras ezyDC esté en primer plano y no estés escribiendo.</small>
+      <small>En primer plano, la tecla se ignora mientras estás escribiendo.</small>
     </div>
   );
 }

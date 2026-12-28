@@ -52,7 +52,7 @@ export function CommunityMenu({ server, trigger, align }: { server: ServerDetail
         <hr />
         <MenuItem icon="logout" danger onClick={() => void leave()}>{isOwner ? 'Eliminar comunidad' : 'Salir de la comunidad'}</MenuItem>
       </Menu>
-      {dialog === 'invite' && <InviteModal serverId={server.id} serverName={server.name} onClose={() => setDialog(null)} />}
+      {dialog === 'invite' && <InviteModal serverId={server.id} serverName={server.name} channels={server.channels} onClose={() => setDialog(null)} />}
       {dialog === 'channel' && <CreateChannelModal server={server} parentId={server.channels.find((c) => c.type === 'CATEGORY')?.id ?? null} onClose={() => setDialog(null)} />}
       <Suspense fallback={null}>{dialog === 'settings' && <ServerSettings server={server} onClose={() => setDialog(null)} />}</Suspense>
     </>
