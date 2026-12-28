@@ -4,7 +4,23 @@ Estado al 23/12/2026: rediseño completo, hilos y llamadas unidos a `main` ([PR 
 Revisión del 24/12/2026: lista contrastada con el código, la CI y la app publicada. La última CI de `main` pasó con 24 pruebas unitarias, 3 de Redis y los e2e.
 Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 
-## Novedades del 24/12/2026 (rama `docs/actualizar-pendientes`, sin publicar)
+## Candidata 0.2.0
+
+La rama de prueba añade modo ligero, pantalla directa para una persona, pulsar para hablar en segundo plano en Windows, controles de reproducción y cola, búsqueda con salto al mensaje, fijados y guardados, invitaciones a canal, avisos de prueba y reportes de moderación.
+
+- [ ] Probar con el instalador en dos PCs. Abrir la mini manualmente, minimizar durante vídeo, restaurar y reenfocar. Interrumpir la red unos segundos y comprobar que la voz se recupera.
+- [ ] Medir el i7 durante un minuto por escenario en el Administrador de tareas. Comparar reposo, voz, YouTube y pantalla a 1080p60 con modo ligero apagado y encendido. Anotar el rango de CPU e indicar quién publica la pantalla.
+- [ ] En una sala de dos personas, abrir el menú de calidad y elegir «Compartir directo · solo vídeo». El espectador pulsa «Ver». Confirmar la etiqueta «Pantalla directa», el vídeo y la voz. Probar rechazar, cerrar, entrar una tercera persona y volver a compartir mediante LiveKit.
+- [ ] En Windows, elegir una tecla en Voz y vídeo, activar «Pulsar para hablar fuera de ezyDC», encender el micrófono y probar pulsación y liberación con el juego enfocado. Comprobar que apagar el micrófono detiene el atajo.
+- [ ] Con dos usuarios, probar pausa, reanudación, posición, reordenar cola y entrar a mitad de la canción. Confirmar que el volumen sigue siendo individual.
+- [ ] Buscar un mensaje antiguo por autor, canal y fechas. Abrir el resultado y un aviso real, incluso dentro de un hilo. Probar guardar y fijar un mensaje, y que reportar solo avise a moderación.
+- [ ] Entrar con una invitación a un canal desde una cuenta nueva. Probar el aviso local en Ajustes y confirmar por separado la recepción de avisos push con ezyDC cerrado.
+- [ ] Activar el correo real en Render cuando haya un remitente verificado en Brevo y probar la recuperación con una cuenta de prueba. El botón depende de `BREVO_API_KEY` y `MAIL_FROM`.
+- [ ] Publicar la web y API tras revisar la CI y probar la candidata. Aplicar las migraciones de búsqueda y de guardados/reportes. Publicar el instalador al terminar la revisión en Windows.
+
+El flujo de GitHub «Instalador de Windows» genera un artefacto x64 sin publicar una release. Para apuntar a una web de pruebas, se puede pasar una URL HTTPS o configurar `EZYDC_PREVIEW_URL` en el repositorio. El programa carga la web indicada al compilarse. Sus funciones nuevas de web y API requieren que el mismo código también esté desplegado en ese entorno.
+
+## Novedades del 24/12/2026 (integradas en main por el PR 5)
 - [x] Primera llamada larga real (23/12/2026): entre 2 y 3 horas, dos personas, pantalla a 1080p60, fluida según el usuario. También cambiaron foto, color y fondo de perfil.
 - [x] Mensajes que no aparecían: un chat visitado hacía menos de 5 minutos se quedaba con la copia guardada y no mostraba lo que llegaba después (se notó al invitar por chat). Reproducido con prueba automática y comprobado en navegador con dos cuentas.
 - [x] Avisos dentro de la app al llegar un mensaje directo o mención, con botón «Abrir»; la invitación enviada ofrece «Ver chat».
@@ -12,8 +28,11 @@ Detalle de cada fase en [docs/05-roadmap.md](docs/05-roadmap.md).
 - [x] Sonidos al entrar, salir, compartir pantalla, dejar de compartir y recibir mensajes. Se apagan en Voz y vídeo.
 - [x] Ventana mini de la llamada, siempre visible. En el programa de Windows se abre sola al minimizar (probado); en Chrome y Edge, con el botón.
 - [x] Música en la llamada: YouTube sincronizado para todos, con cola; Spotify con su reproductor oficial, cada persona en su cuenta.
-- [ ] Publicar: unir a `main` (Render aplica la migración `20261224000000_search_and_description`) y sacar el instalador 0.2.0; sin él, el programa actual no tiene ventana mini.
-- [ ] Comprobar en una llamada real los sonidos, la música con dos personas y la ventana mini con vídeo. En local falta `LIVEKIT_API_SECRET` en `apps/api/.env`.
+- [x] La rama de música, ventana mini y búsqueda se integró en `main` en el PR 5.
+- [ ] Publicar el instalador 0.2.0 para Windows.
+- [x] El usuario confirmó que los sonidos y el contador funcionan, y que ambos escucharon un enlace de YouTube.
+- [ ] Repetir la prueba con dos personas después de sincronizar la pausa y la reanudación del reproductor de YouTube. Probar también la ventana mini manual y al minimizar, con vídeo, en el nuevo instalador de Windows.
+- [ ] Medir el uso de CPU en el i7 de cuarta generación del usuario. Registró alrededor del 14 %. Comparar en reposo, llamada de voz, reproducción de YouTube y pantalla 1080p60, con la ventana principal y la mini. La rama de corrección activa vídeo adaptativo y desactiva las capas de publicación que no tienen espectadores.
 - [ ] Spotify sincronizado: descartado de momento. Exige Premium a cada persona y Spotify limita las aplicaciones personales a 5 usuarios.
 
 ## Urgente / housekeeping

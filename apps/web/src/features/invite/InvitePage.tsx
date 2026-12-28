@@ -16,10 +16,10 @@ export default function InvitePage() {
     queryFn: () => api<InvitePreview>(`/invites/${encodeURIComponent(code)}`),
   });
   const join = useMutation({
-    mutationFn: () => api<ServerSummary>(`/invites/${encodeURIComponent(code)}`, { method: 'POST' }),
+    mutationFn: () => api<ServerSummary & { destinationId: string | null }>(`/invites/${encodeURIComponent(code)}`, { method: 'POST' }),
     onSuccess: async (s) => {
       await queryClient.invalidateQueries({ queryKey: qk.servers });
-      navigate(`/channels/${s.id}`, { replace: true });
+      navigate(s.destinationId ? `/channels/${s.id}/${s.destinationId}?welcome=1` : `/channels/${s.id}`, { replace: true });
     },
   });
 

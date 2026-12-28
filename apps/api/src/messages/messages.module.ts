@@ -1,3 +1,4 @@
+import { MessageActionsController } from './message-actions.controller';
 import { Module } from '@nestjs/common';
 import { EmojisModule } from '../emojis/emojis.module';
 import { PreviewsService } from '../previews/previews.service';
@@ -13,7 +14,7 @@ import { PreviewImagesController } from '../previews/images.controller';
 
 @Module({
   imports: [EmojisModule, ModerationModule],
-  controllers: [MessagesController, MentionsController, PreviewImagesController, SearchController],
+  controllers: [MessagesController, MessageActionsController, MentionsController, PreviewImagesController, SearchController],
   providers: [MessagesService, MentionsService, ReactionsService, PreviewsService, SearchService],
 })
 export class MessagesModule {}

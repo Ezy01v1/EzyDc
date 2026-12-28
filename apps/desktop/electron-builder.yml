@@ -9,6 +9,8 @@ files:
   - package.json
   # Todo va empaquetado en dist: no hace falta node_modules.
   - '!node_modules/**'
+asarUnpack:
+  - dist/ptt-monitor.exe
 electronLanguages: [es, es-419, en-US]
 win:
   icon: build/icon.png

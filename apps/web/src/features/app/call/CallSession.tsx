@@ -18,19 +18,25 @@ const gb = new Intl.NumberFormat('es', { maximumFractionDigits: 2 });
 
 export default function CallSession({ destination, compact }: { destination: CallDestination; compact: boolean }) {
   const call = useCall(destination);
+  const light = useVoiceSettings((s) => s.settings.lightMode);
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-light-call', light);
+    return () => document.documentElement.removeAttribute('data-light-call');
+  }, [light]);
+  const displayCall = light ? { ...call, tiles: call.tiles.map((tile) => tile.me ? { ...tile, track: undefined, stream: undefined } : tile) } : call;
   const leave = useCallStore((s) => s.leave);
   const navigate = useNavigate();
-  const mini = useMiniWindow(call.status === 'connected');
+  const mini = useMiniWindow(call.status === 'connected' || call.status === 'reconnecting');
   const [music, setMusic] = useState(false);
   const extras = { mini, music, toggleMusic: () => setMusic((v) => !v) };
   return (
     <>
       <div ref={call.audioRef} hidden />
       {!destination.preview && <MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} />}
-      {mini.window && <MiniCall target={mini.window} call={call} name={destination.name} onLeave={leave} />}
-      {call.picking && <ScreenPicker onDone={call.picking} />}
+      {mini.window && <MiniCall target={mini.window} call={displayCall} name={destination.name} onLeave={leave} />}
+      {call.picking && <ScreenPicker onDone={call.picking} direct={call.pickingDirect} />}
       {compact ? <CallBar extras={extras} call={call} destination={destination} onLeave={leave} />
-        : <CallRoom extras={extras} call={call} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
+        : <CallRoom extras={extras} call={displayCall} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
     </>
   );
 }
@@ -76,7 +82,7 @@ function MediaControls({ call }: { call: Call }) {
       {call.canStream && canShareScreen && (
         <span className="split-control">
           <Control icon={call.screenOn ? 'stop_screen_share' : 'screen_share'} label={call.screenOn ? 'Dejar de compartir' : 'Compartir pantalla'} on={call.screenOn} disabled={!ready || call.busy} onClick={call.toggleScreen} />
-          <QualityMenu sharing={call.screenOn} />
+          <QualityMenu sharing={call.screenOn} onDirect={() => call.startDirect()} canStartDirect={ready && !call.busy && call.count === 2 && !call.screenOn && !call.direct} />
         </span>
       )}
     </>
@@ -84,7 +90,7 @@ function MediaControls({ call }: { call: Call }) {
 }
 
 /** Calidad de la pantalla compartida, con el consumo a la vista. */
-function QualityMenu({ sharing }: { sharing: boolean }) {
+function QualityMenu({ sharing, canStartDirect, onDirect }: { sharing: boolean; canStartDirect: boolean; onDirect: () => void }) {
   const { settings, update } = useVoiceSettings();
   return (
     <Menu label="Calidad de la pantalla" icon="expand_more">
@@ -96,9 +102,20 @@ function QualityMenu({ sharing }: { sharing: boolean }) {
       ))}
       {sharing && <p className="menu-note">Se aplicará cuando vuelvas a compartir.</p>}
       <hr />
+      {canStartDirect && <MenuItem icon="screen_share" onClick={onDirect}>Compartir directo · solo vídeo</MenuItem>}
       <MenuItem icon="settings" onClick={() => openSettings('voice')}>Ajustes de voz y vídeo</MenuItem>
     </Menu>
   );
+}
+
+function ScreenRoute({ call }: { call: Call }) {
+  if (!call.direct) return call.liveKitScreen ? <span className="hint">Pantalla por LiveKit</span> : null;
+  if (call.direct.state === 'invited') return <span role="status" className="flex items-center gap-2">
+    <span>Pantalla directa disponible</span>
+    <button type="button" className="btn-primary btn-sm" onClick={call.acceptDirect}>Ver</button>
+    <button type="button" className="btn-secondary btn-sm" onClick={call.stopDirect}>Rechazar</button>
+  </span>;
+  return <span role="status" className="hint">{call.direct.state === 'live' ? 'Pantalla directa' : call.direct.local ? 'Esperando al espectador…' : 'Conectando pantalla directa…'}</span>;
 }
 
 function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call: Call; destination: CallDestination; onLeave: () => void }) {
@@ -115,6 +132,7 @@ function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call:
       </Link>
       {call.error && <span className="call-error" role="alert">{call.error}</span>}
       <div className="call-controls">
+        <ScreenRoute call={call} />
         {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <><MediaControls call={call} /><ExtraControls extras={extras} disabled={call.status !== 'connected'} /></>}
         {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
         <Link to={path} className="call-control call-open"><Icon name="arrow_outward" size={20} /><span>Abrir sala</span></Link>
@@ -170,6 +188,7 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
         {!call.canSpeak && call.status === 'connected' && <p className="hint">Puedes escuchar. Tu rol no permite usar el micrófono.</p>}
         {call.ptt && call.micOn && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
         <div className="call-controls">
+          <ScreenRoute call={call} />
           <MediaControls call={call} />
           <ExtraControls extras={extras} disabled={call.status !== 'connected'} />
           <Control icon={call.deafened ? 'volume_off' : 'volume_up'} label={call.deafened ? 'Oír audio' : 'Silenciar audio'} on={call.deafened} disabled={call.status !== 'connected'} onClick={call.toggleDeafen} />
@@ -186,12 +205,12 @@ function CallTile({ tile, main = false, mirror, onToggle, canRestore = false }: 
   const fullscreen = () => void ref.current?.requestFullscreen?.().catch(() => {});
   return (
     <figure ref={ref} className="call-tile" data-main={main || undefined} data-speaking={tile.speaking || undefined} data-screen={tile.screen || undefined}>
-      {tile.track ? <Video track={tile.track} mirror={mirror && tile.me && !tile.screen} /> : <span className="tile-avatar"><Avatar user={tile.user} size={main ? 96 : 56} /></span>}
+      {tile.track ? <Video track={tile.track} mirror={mirror && tile.me && !tile.screen} /> : tile.stream ? <DirectVideo stream={tile.stream} /> : <span className="tile-avatar"><Avatar user={tile.user} size={main ? 96 : 56} /></span>}
       <figcaption><Icon name={tile.screen ? 'screen_share' : tile.micMuted ? 'mic_off' : 'mic'} size={16} className={tile.speaking ? 'text-accent' : ''} /><span className="truncate">{tile.label}</span></figcaption>
       <span className="tile-actions">
-        {main && tile.track && <button className="icon-button" aria-label={`Ver ${tile.label} a pantalla completa`} title="Pantalla completa" onClick={fullscreen}><Icon name="open_in_full" size={18} /></button>}
+        {main && (tile.track || tile.stream) && <button className="icon-button" aria-label={`Ver ${tile.label} a pantalla completa`} title="Pantalla completa" onClick={fullscreen}><Icon name="open_in_full" size={18} /></button>}
         {main ? canRestore && <button className="icon-button" aria-label="Volver a la cuadrícula" title="Volver a la cuadrícula" onClick={onToggle}><Icon name="close_fullscreen" size={18} /></button>
-          : tile.track && <button className="icon-button" aria-label={`Ampliar ${tile.label}`} title="Ampliar" onClick={onToggle}><Icon name="open_in_full" size={18} /></button>}
+          : (tile.track || tile.stream) && <button className="icon-button" aria-label={`Ampliar ${tile.label}`} title="Ampliar" onClick={onToggle}><Icon name="open_in_full" size={18} /></button>}
       </span>
     </figure>
   );
@@ -206,4 +225,15 @@ export function Video({ track, mirror }: { track: Track; mirror: boolean }) {
     return () => { track.detach(el); };
   }, [track]);
   return <video ref={ref} autoPlay playsInline muted data-mirror={mirror || undefined} />;
+}
+
+export function DirectVideo({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.srcObject = stream;
+    return () => { el.srcObject = null; };
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline muted />;
 }

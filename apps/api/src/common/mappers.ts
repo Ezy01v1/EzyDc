@@ -80,6 +80,7 @@ export function toMessageDto(m: MessageRow, nonce?: string, reactions: ReactionD
     author: m.author,
     content: m.content,
     type: m.type,
+    pinned: m.pinned,
     createdAt: m.createdAt.toISOString(),
     editedAt: m.editedAt?.toISOString() ?? null,
     replyTo: m.replyTo

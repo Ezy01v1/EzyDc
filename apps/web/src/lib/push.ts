@@ -80,6 +80,18 @@ export async function disablePush(): Promise<PushState> {
   return 'off';
 }
 
+/** Comprueba si el navegador puede mostrar un aviso del service worker. */
+export async function testPushNotice(): Promise<void> {
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg?.active || Notification.permission !== 'granted') throw new Error('Activa las notificaciones antes de probarlas.');
+  await reg.showNotification('ezyDC', {
+    body: 'Este navegador puede mostrar avisos de ezyDC.',
+    icon: '/icons/icon-192.png',
+    tag: 'ezydc-test',
+    data: { url: '/channels/@me' },
+  });
+}
+
 /**
  * Al arrancar sesión: si este navegador ya estaba suscrito, se vuelve a enlazar con el usuario
  * actual (por si cambió de cuenta o la API perdió la suscripción).

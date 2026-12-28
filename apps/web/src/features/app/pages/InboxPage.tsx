@@ -13,16 +13,18 @@ import { isMuted, isUnread, mentionCount, type ReadIndex, useReadIndex } from '.
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { useLive } from '../../../stores/live';
 import { openSettings } from '../../../stores/ui';
+import { MessageReferences } from '../chat/MessageReferences';
 import { ConversationPane } from '../ConversationPane';
 import { NewDmModal } from '../dms/NewDmModal';
 import { occupiedRooms, useJoinRoom, useRooms } from '../useRooms';
 
-type Filter = 'all' | 'mentions' | 'direct' | 'threads';
+type Filter = 'all' | 'mentions' | 'direct' | 'threads' | 'saved';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Todo' },
   { id: 'mentions', label: 'Menciones' },
   { id: 'direct', label: 'Directos' },
   { id: 'threads', label: 'Hilos' },
+  { id: 'saved', label: 'Guardados' },
 ];
 
 export const itemTitle = (i: InboxItem) =>
@@ -56,6 +58,7 @@ export function InboxPage({ servers }: { servers: ServerListItem[] }) {
           {FILTERS.map((f) => <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>)}
         </div>
         {filter === 'mentions' ? <Mentions />
+          : filter === 'saved' ? <MessageReferences />
           : inbox.isPending ? <ListSkeleton rows={6} label="Cargando conversaciones" />
           : inbox.error && !inbox.data ? <ErrorState title="No se pudo cargar la bandeja" error={inbox.error} onRetry={() => void inbox.refetch()} />
           : items.length === 0 ? (

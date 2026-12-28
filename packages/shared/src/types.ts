@@ -108,6 +108,7 @@ export interface MessageDto {
   reactions: ReactionDto[];
   /** Vistas previas de enlaces (llegan después, con MESSAGE_EMBEDS_UPDATE). */
   embeds: EmbedDto[];
+  pinned?: boolean;
   nonce?: string;
 }
 
@@ -305,4 +306,23 @@ export interface RelationshipDto {
   target: UserPublic;
   /** Solo para amistades. */
   presence?: PresenceStatus;
+}
+
+export interface MessageReference {
+  id: string;
+  channelId: string;
+  serverId: string | null;
+  parentId: string | null;
+  text: string;
+  createdAt: string;
+}
+
+export interface MessageReportDto {
+  id: string;
+  channelId: string;
+  messageId: string | null;
+  parentId: string | null;
+  reason: string;
+  excerpt: string;
+  createdAt: string;
 }

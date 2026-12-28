@@ -21,7 +21,7 @@ export default function ServerSettings({ server, onClose }: { server: ServerDeta
         ]
       : []),
     ...(hasPermission(perms, Permission.MANAGE_EMOJIS) ? [{ id: 'emojis' as const, label: 'Emojis', icon: 'mood' as const, hint: 'Emojis propios de la comunidad' }] : []),
-    ...(any(Permission.KICK_MEMBERS, Permission.BAN_MEMBERS, Permission.MODERATE_MEMBERS, Permission.MANAGE_SERVER, Permission.VIEW_AUDIT_LOG) ? [{ id: 'moderation' as const, label: 'Moderación', icon: 'block' as const, hint: 'Aislar, expulsar y palabras' }] : []),
+    ...(any(Permission.KICK_MEMBERS, Permission.BAN_MEMBERS, Permission.MODERATE_MEMBERS, Permission.MANAGE_SERVER, Permission.VIEW_AUDIT_LOG, Permission.MANAGE_MESSAGES) ? [{ id: 'moderation' as const, label: 'Moderación', icon: 'block' as const, hint: 'Aislar, expulsar y palabras' }] : []),
   ];
   const [tab, setTab] = useState<TabId | null>(null);
   const active = tab ?? tabs[0]?.id;

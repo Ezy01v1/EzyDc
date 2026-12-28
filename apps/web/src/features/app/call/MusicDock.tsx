@@ -31,6 +31,9 @@ export function MusicDock({ channelId, canControl, open, onOpen }: { channelId: 
     setBusy(false);
   }
   const next = (quiet = false) => { if (current) void act({ action: 'next', itemId: current.id }, quiet); };
+  const setPlayback = (playing: boolean) => current
+    ? act({ action: playing ? 'play' : 'pause', itemId: current.id })
+    : Promise.resolve(false);
   return (
     <aside className="music-dock" aria-label="Música de la llamada">
       <header><Icon name="music_note" /><h2>Música</h2><button className="icon-button" aria-label="Cerrar música" title={current ? 'Dejar de oírla solo tú' : 'Cerrar'} onClick={() => onOpen(false)}><Icon name="close" size={18} /></button></header>
@@ -38,20 +41,31 @@ export function MusicDock({ channelId, canControl, open, onOpen }: { channelId: 
         <>
           <div className="music-player" data-source={current.source}>
             {current.source === 'youtube'
-              ? <YouTube key={current.id} music={music} volume={volume} onEnded={() => canControl && next(true)} />
+              ? <YouTube key={current.id} music={music} volume={volume} onSeek={canControl ? (positionMs) => void act({ action: "seek", itemId: current.id, positionMs }) : undefined} onPlaybackChange={canControl ? setPlayback : undefined} onEnded={() => canControl && next(true)} />
               : <iframe key={current.id} src={`https://open.spotify.com/embed/${current.ref}`} title={current.title} allow="autoplay; encrypted-media; clipboard-write" />}
           </div>
           <strong className="truncate" title={current.title}>{current.title}</strong>
           {current.source === 'spotify' && <p className="hint">Con Spotify cada persona pulsa reproducir. Entera solo si has entrado en tu cuenta; en el programa de Windows puede sonar solo un fragmento.</p>}
           <div className="music-controls">
-            {canControl && current.source === 'youtube' && <button className="icon-button" aria-label={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} title={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} onClick={() => void act({ action: music.playing ? 'pause' : 'play' })}><Icon name={music.playing ? 'pause' : 'play_arrow'} /></button>}
+            {canControl && current.source === 'youtube' && <button className="icon-button" aria-label={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} title={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} onClick={() => void setPlayback(!music.playing)}><Icon name={music.playing ? 'pause' : 'play_arrow'} /></button>}
             {canControl && <button className="icon-button" aria-label="Siguiente" title="Siguiente" onClick={() => next()}><Icon name="skip_next" /></button>}
             {current.source === 'youtube' && <label title="Volumen, solo para ti"><Icon name="volume_up" size={18} /><input type="range" min={0} max={100} value={volume} aria-label="Volumen de la música" onChange={(e) => { const v = Number(e.target.value); setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); }} /></label>}
             {canControl && <button className="btn-secondary btn-sm" onClick={() => void act({ action: 'stop' })}>Quitar</button>}
           </div>
         </>
       )}
-      {music.queue.length > 0 && <ul className="music-queue" aria-label="A continuación">{music.queue.map((i) => <li key={i.id}><span className="min-w-0 flex-1 truncate">{i.title}</span>{canControl && <button className="icon-button" aria-label={`Quitar ${i.title}`} onClick={() => void act({ action: 'remove', itemId: i.id })}><Icon name="close" size={16} /></button>}</li>)}</ul>}
+      {music.queue.length > 0 && (
+        <ul className="music-queue" aria-label="A continuación">
+          {music.queue.map((item, index) => <li key={item.id}>
+            <span className="min-w-0 flex-1 truncate">{item.title}</span>
+            {canControl && <>
+              <button className="icon-button" aria-label={`Subir ${item.title}`} disabled={index === 0} onClick={() => void act({ action: 'move', itemId: item.id, direction: 'up' })}>↑</button>
+              <button className="icon-button" aria-label={`Bajar ${item.title}`} disabled={index === music.queue.length - 1} onClick={() => void act({ action: 'move', itemId: item.id, direction: 'down' })}>↓</button>
+              <button className="icon-button" aria-label={`Quitar ${item.title}`} onClick={() => void act({ action: 'remove', itemId: item.id })}><Icon name="close" size={16} /></button>
+            </>}
+          </li>)}
+        </ul>
+      )}
       {canControl
         ? <form onSubmit={(e) => void add(e)}><input className="input" type="url" value={url} placeholder="Enlace de YouTube o Spotify" aria-label="Enlace de YouTube o Spotify" onChange={(e) => setUrl(e.target.value)} /><button className="btn-primary" disabled={busy || !url.trim()}>{busy ? 'Añadiendo…' : 'Añadir'}</button></form>
         : !current && <p className="hint">Nadie ha puesto música todavía.</p>}
@@ -60,11 +74,13 @@ export function MusicDock({ channelId, canControl, open, onOpen }: { channelId: 
 }
 
 // ── Reproductor oficial de YouTube ──
-interface YtPlayer { playVideo(): void; pauseVideo(): void; seekTo(s: number, allow: boolean): void; getCurrentTime(): number; getPlayerState(): number; setVolume(v: number): void; destroy(): void }
+interface YtPlayer { playVideo(): void; pauseVideo(): void; seekTo(s: number, allow: boolean): void; getCurrentTime(): number; getDuration(): number; getPlayerState(): number; setVolume(v: number): void; destroy(): void }
 interface YtApi { Player: new (el: HTMLElement, o: object) => YtPlayer }
 declare global { interface Window { YT?: YtApi; onYouTubeIframeAPIReady?: () => void } }
 const PLAYING = 1;
+const PAUSED = 2;
 const ENDED = 0;
+const CUED = 5;
 
 let loading: Promise<YtApi> | null = null;
 function loadApi(): Promise<YtApi> {
@@ -79,19 +95,34 @@ function loadApi(): Promise<YtApi> {
   return loading;
 }
 
-function YouTube({ music, volume, onEnded }: { music: LocalMusic; volume: number; onEnded: () => void }) {
+function YouTube({ music, volume, onEnded, onPlaybackChange, onSeek }: {
+  music: LocalMusic;
+  volume: number;
+  onEnded: () => void;
+  onSeek?: (positionMs: number) => void;
+  onPlaybackChange?: (playing: boolean) => Promise<boolean>;
+}) {
   const box = useRef<HTMLDivElement>(null);
+  const [duration, setDuration] = useState(0);
+  const [blocked, setBlocked] = useState(false);
   const player = useRef<YtPlayer | null>(null);
-  const latest = useRef({ music, volume, onEnded });
-  latest.current = { music, volume, onEnded };
+  const latest = useRef({ music, volume, onEnded, onPlaybackChange });
+  latest.current = { music, volume, onEnded, onPlaybackChange };
+  const aligned = useRef<boolean | null>(null);
+  const sending = useRef(false);
 
   function sync(force: boolean) {
     const p = player.current;
     if (!p) return;
     const m = latest.current.music;
     const want = musicPosition(m) / 1000;
+    const target = m.playing ? PLAYING : PAUSED;
+    if (force) aligned.current = p.getPlayerState() === target ? m.playing : null;
     if (Math.abs(p.getCurrentTime() - want) > (force ? 1.5 : 4)) p.seekTo(want, true);
-    if (force) { if (m.playing) p.playVideo(); else p.pauseVideo(); }
+    if (force && p.getPlayerState() !== target) {
+      if (m.playing) p.playVideo();
+      else p.pauseVideo();
+    }
   }
 
   useEffect(() => {
@@ -106,16 +137,62 @@ function YouTube({ music, volume, onEnded }: { music: LocalMusic; volume: number
         playerVars: { playsinline: 1, rel: 0, origin: location.origin, start: Math.floor(musicPosition(latest.current.music) / 1000) },
         events: {
           onReady: () => { if (!live) return; player.current = created; created!.setVolume(latest.current.volume); sync(true); },
-          onStateChange: (e: { data: number }) => { if (live && e.data === ENDED) latest.current.onEnded(); },
+          onAutoplayBlocked: () => { if (live) setBlocked(true); },
+          onStateChange: ({ data }: { data: number }) => {
+            if (!live) return;
+            const { music: room, onEnded: advance, onPlaybackChange: change } = latest.current;
+            if (data === ENDED && room.playing && !sending.current) advance();
+            if (data === CUED && !room.playing) aligned.current = false;
+            if (data !== PLAYING && data !== PAUSED) return;
+            const playing = data === PLAYING;
+            if (playing) {
+              setBlocked(false);
+              setDuration(player.current?.getDuration() ?? 0);
+            }
+            if (playing === room.playing) {
+              aligned.current = playing;
+              return;
+            }
+            // Acepta controles del reproductor una vez que aplicó el estado de la sala.
+            if (aligned.current !== room.playing || sending.current || !change) return;
+            sending.current = true;
+            void change(playing).then((ok) => {
+              if (live && !ok) sync(true);
+            }).finally(() => { sending.current = false; });
+          },
           onError: () => { if (!live) return; toast('Ese vídeo no se puede reproducir aquí. Pasamos al siguiente.', 'error'); latest.current.onEnded(); },
         },
       });
     }).catch(() => { if (live) toast('No se pudo cargar YouTube', 'error'); });
-    // Corrige desfases de red sin tocar a quien la haya pausado en su propio reproductor.
+    // Corrige el reloj solo mientras se reproduce el vídeo.
     const timer = window.setInterval(() => { if (player.current?.getPlayerState() === PLAYING && latest.current.music.playing) sync(false); }, 10_000);
     return () => { live = false; window.clearInterval(timer); player.current = null; created?.destroy(); };
   }, []);
   useEffect(() => sync(true), [music.playing, music.startedAt]);
   useEffect(() => player.current?.setVolume(volume), [volume]);
-  return <div ref={box} className="h-full" />;
+  return <>
+    <div ref={box} className="music-video" />
+    {blocked && music.playing && <button type="button" className="btn-secondary btn-sm" onClick={() => sync(true)}>Activar reproducción</button>}
+    {duration > 0 && <SharedProgress music={music} duration={duration} onSeek={onSeek} />}
+  </>;
+}
+
+function SharedProgress({ music, duration, onSeek }: { music: LocalMusic; duration: number; onSeek?: (positionMs: number) => void }) {
+  const [, tick] = useState(0);
+  const [draft, setDraft] = useState<number | null>(null);
+  useEffect(() => {
+    if (!music.playing) return;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [music.playing]);
+  const position = draft ?? Math.min(Math.floor(musicPosition(music) / 1000), Math.ceil(duration));
+  function apply() {
+    if (draft === null) return;
+    onSeek?.(draft * 1000);
+    setDraft(null);
+  }
+  return <label className="field"><span>Progreso compartido · {Math.floor(position / 60)}:{String(position % 60).padStart(2, '0')}</span>
+    <input type="range" min={0} max={Math.ceil(duration)} value={position} disabled={!onSeek}
+      onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={apply} onPointerCancel={() => setDraft(null)} onKeyUp={apply} onBlur={apply} />
+  </label>;
 }

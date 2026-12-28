@@ -1,11 +1,13 @@
-import { type AuditLogDto, type BanDto, hasPermission, type MemberDto, type Page, Permission, type ServerDetail, type WordFilterDto } from '@ezydc/shared';
+import { type AuditLogDto, type BanDto, hasPermission, type MemberDto, type MessageReportDto, type Page, Permission, type ServerDetail, type WordFilterDto } from '@ezydc/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { type FormEvent, useState } from 'react';
 import { Avatar } from '../../../components/Avatar';
 import { Icon } from '../../../components/Icon';
 import { Menu, MenuItem } from '../../../components/Menu';
 import { api } from '../../../lib/api';
 import { displayName, relativeTime } from '../../../lib/format';
+import { messageLink } from '../../../lib/messageLink';
 import { qk } from '../../../lib/queryClient';
 import { myTopPosition } from '../../../lib/roles';
 import { useAuth } from '../../../stores/auth';
@@ -15,6 +17,7 @@ import { SettingsHeader } from './SettingsShell';
 const TIMEOUTS = [{ label: '10 minutos', s: 600 }, { label: '1 hora', s: 3600 }, { label: '1 día', s: 86400 }, { label: '1 semana', s: 7 * 86400 }];
 const ACTIONS: Record<string, string> = {
   MEMBER_KICK: 'expulsó a', MEMBER_BAN: 'baneó a', MEMBER_UNBAN: 'quitó el baneo a', MEMBER_TIMEOUT: 'aisló a', MEMBER_TIMEOUT_END: 'quitó el aislamiento a',
+  REPORT_RESOLVED: 'resolvió un reporte',
   WORD_ADD: 'bloqueó la palabra', WORD_REMOVE: 'desbloqueó la palabra', SERVER_UPDATE: 'cambió los datos de la comunidad',
 };
 
@@ -31,11 +34,17 @@ export function ModerationTab({ server }: { server: ServerDetail }) {
   const words = useQuery({ queryKey: ['words', server.id], queryFn: () => api<WordFilterDto[]>(`${base}/word-filters`), enabled: can(Permission.MANAGE_SERVER) });
   const audit = useQuery({ queryKey: ['audit', server.id], queryFn: () => api<AuditLogDto[]>(`${base}/audit-log`), enabled: can(Permission.VIEW_AUDIT_LOG) });
 
+  const reports = useQuery({
+    queryKey: ['reports', server.id],
+    queryFn: () => api<MessageReportDto[]>(`${base}/message-reports`),
+    refetchInterval: 30_000,
+  });
+
   async function run(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, done: string) {
     try {
       await api(base + path, { method, ...(body === undefined ? {} : { body }) });
       toast(done);
-      await Promise.all([qk.members(server.id), ['bans', server.id], ['words', server.id], ['audit', server.id]].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      await Promise.all([qk.members(server.id), ['bans', server.id], ['words', server.id], ['audit', server.id], ['reports', server.id]].map((queryKey) => qc.invalidateQueries({ queryKey })));
     } catch (e) { toast(errorText(e), 'error'); }
   }
   async function remove(m: MemberDto, ban: boolean) {
@@ -95,6 +104,20 @@ export function ModerationTab({ server }: { server: ServerDetail }) {
           <div className="flex flex-wrap gap-2">{words.data?.map((w) => <span key={w.id} className="tag">{w.pattern}<button aria-label={`Desbloquear ${w.pattern}`} onClick={() => void run(`/word-filters/${w.id}`, 'DELETE', undefined, 'Palabra desbloqueada')}><Icon name="close" size={14} /></button></span>)}</div>
         </section>
       )}
+      <section className="card settings-card">
+        <h2>Reportes pendientes</h2>
+        {reports.isPending && <p className="hint">Cargando reportes…</p>}
+        {reports.isError && <p className="field-error" role="alert">{errorText(reports.error)}</p>}
+        {reports.data?.length === 0 && <p className="hint">No hay reportes de los canales que puedes moderar.</p>}
+        <ul className="rows">{reports.data?.map((report) => <li key={report.id} className="person-row">
+          <div className="min-w-0 flex-1">
+            <strong className="break-words">{report.reason}</strong>
+            <p className="hint break-words">{report.excerpt || 'Mensaje con adjunto'}</p>
+            {report.messageId && <Link className="text-accent" to={messageLink(server.id, report.channelId, report.messageId, report.parentId)}>Abrir mensaje</Link>}
+          </div>
+          <button className="btn-secondary btn-sm" onClick={() => void run(`/message-reports/${report.id}/resolve`, 'PUT', undefined, 'Reporte resuelto')}>Resolver</button>
+        </li>)}</ul>
+      </section>
       {can(Permission.VIEW_AUDIT_LOG) && (
         <section className="card settings-card">
           <h2>Registro</h2>

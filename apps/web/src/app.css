@@ -405,9 +405,11 @@ details[open] > summary .details-arrow { transform: rotate(180deg); }
 .music-dock { position: fixed; right: 1rem; bottom: 5.5rem; z-index: 40; width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 8rem); overflow-y: auto; display: grid; gap: 0.75rem; padding: 0.875rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); animation: pop-in 0.2s ease-out; }
 .music-dock header, .music-controls, .music-queue li, .music-dock form { display: flex; align-items: center; gap: 0.5rem; }
 .music-dock header h2 { flex: 1; font-size: 1rem; }
-.music-player { height: 12.75rem; overflow: hidden; border-radius: 10px; background: #000; }
+.music-player { overflow: hidden; border-radius: 10px; background: #000; }
+.music-video { height: 12.75rem; }
 .music-player[data-source='spotify'] { height: 9.5rem; background: transparent; }
 .music-player iframe { display: block; width: 100%; height: 100%; border: 0; }
+.music-player > .field { margin: 0.5rem; }
 .music-controls label { display: flex; align-items: center; gap: 0.375rem; flex: 1; min-width: 0; }
 .music-controls input { width: 100%; }
 .music-queue { display: grid; gap: 0.25rem; max-height: 9rem; overflow-y: auto; font-size: 0.875rem; }
@@ -669,4 +671,11 @@ details[open] > summary .details-arrow { transform: rotate(180deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+[data-light-call] *, [data-light-call] *::before, [data-light-call] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
