@@ -321,9 +321,11 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     if (!ptt || !micOn) return;
     const hold = (on: boolean) => { mic.current?.setHeld(on); setTalking(on); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== settings.pttKey || isTyping(e.target)) return;
+      if (e.code !== settings.pttKey) return;
+      if (e.type === 'keyup') { hold(false); return; }
+      if (isTyping(e.target)) return;
       e.preventDefault(); // la barra espaciadora no debe pulsar botones ni hacer scroll
-      if (!e.repeat) hold(e.type === 'keydown');
+      if (!e.repeat) hold(true);
     };
     const release = () => hold(false);
     let off: (() => void) | undefined;
