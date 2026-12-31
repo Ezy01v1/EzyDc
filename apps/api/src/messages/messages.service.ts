@@ -22,7 +22,7 @@ import { MessageRulesService } from '../moderation/message-rules.service';
 import { MentionsService } from './mentions.service';
 import { ReactionsService } from './reactions.service';
 
-const TEXT_TYPES = new Set(['TEXT', 'ANNOUNCEMENT', 'DM', 'GROUP_DM', 'THREAD']);
+const TEXT_TYPES = new Set(['TEXT', 'ANNOUNCEMENT', 'VOICE', 'DM', 'GROUP_DM', 'THREAD']);
 
 @Injectable()
 export class MessagesService {

@@ -9,15 +9,16 @@ import { isTyping, MicPipeline, micCaptureKey } from '../../../lib/mic';
 import { qk } from '../../../lib/queryClient';
 import { playSound } from '../../../lib/sounds';
 import { useAuth } from '../../../stores/auth';
-import type { CallDestination } from '../../../stores/call';
+import { type CallDestination, useCallStore } from '../../../stores/call';
 import { errorText } from '../../../stores/ui';
 import { screenQuality, useVoiceSettings } from '../../../stores/voiceSettings';
 import { DirectScreen, type DirectView } from './directScreen';
 import { mediaError } from './useDevices';
+import { applyVolume, type PersonVolume } from './volumes';
 
 export type CallStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
-interface Person { id: string; micMuted: boolean }
-export interface Tile { key: string; user: UserPublic | null; label: string; track?: Track; stream?: MediaStream; screen: boolean; me: boolean; speaking: boolean; micMuted: boolean }
+interface Person { id: string; micMuted: boolean; screenAudio?: boolean }
+export interface Tile { key: string; userId: string; screenAudio?: boolean; user: UserPublic | null; label: string; track?: Track; stream?: MediaStream; screen: boolean; me: boolean; speaking: boolean; micMuted: boolean }
 
 interface Grant { url: string; token: string; canSpeak: boolean; canStream: boolean }
 
@@ -34,7 +35,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const mic = useRef<MicPipeline | null>(null);
   const audioRef = useRef<HTMLDivElement>(null);
   const deafenedRef = useRef(false);
-  const volumesRef = useRef<Record<string, number>>({});
+  const volumesRef = useRef<Record<string, PersonVolume>>({});
 
   const [status, setStatus] = useState<CallStatus>(preview ? 'connected' : 'connecting');
   /** Momento en que entraste; una reconexión no lo reinicia. */
@@ -48,7 +49,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const [cameraOn, setCameraOn] = useState(false);
   const [screenOn, setScreenOn] = useState(false);
   const [deafened, setDeafened] = useState(false);
-  const [volumes, setVolumes] = useState<Record<string, number>>({});
+  const [volumes, setVolumes] = useState<Record<string, PersonVolume>>({});
   const [blockedAudio, setBlockedAudio] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -62,12 +63,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const isCurrent = (room: Room) => roomRef.current === room;
 
   function applyVolumes(room: Room) {
-    const master = latest.current.outputVolume / 100;
-    for (const p of room.remoteParticipants.values()) {
-      const v = master * ((volumesRef.current[p.identity] ?? 100) / 100);
-      p.setVolume(v, Track.Source.Microphone);
-      p.setVolume(v, Track.Source.ScreenShareAudio);
-    }
+    for (const p of room.remoteParticipants.values()) applyVolume(p, volumesRef.current, latest.current.outputVolume);
   }
 
   async function join() {
@@ -89,7 +85,10 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       const local = room.localParticipant;
       setCameraOn(local.isCameraEnabled);
       setScreenOn(local.isScreenShareEnabled);
-      setPeople(Array.from(room.remoteParticipants.values(), (p) => ({ id: p.identity, micMuted: !p.isMicrophoneEnabled })));
+      setPeople(Array.from(room.remoteParticipants.values(), (p) => {
+        const audio = p.getTrackPublication(Track.Source.ScreenShareAudio);
+        return { id: p.identity, micMuted: !p.isMicrophoneEnabled, screenAudio: !!audio && audio.trackSid !== excluded };
+      }));
       const next = new Map<string, Track>();
       for (const p of [local, ...room.remoteParticipants.values()])
         for (const pub of p.videoTrackPublications.values())
@@ -183,6 +182,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     if (!isCurrent(room)) return p.close();
     mic.current?.close();
     mic.current = p;
+    p.setSilenced(useCallStore.getState().micTests > 0);
     try {
       await room.localParticipant.publishTrack(p.track, { source: Track.Source.Microphone });
       setMicOn(true);
@@ -276,8 +276,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     setDeafened(next);
     audioRef.current?.querySelectorAll('audio').forEach((el) => { el.muted = next; });
   }
-  function setVolume(id: string, value: number) {
-    volumesRef.current = { ...volumesRef.current, [id]: value };
+  function setVolume(id: string, kind: keyof PersonVolume, value: number) {
+    volumesRef.current = { ...volumesRef.current, [id]: { ...volumesRef.current[id], [kind]: value } };
     setVolumes(volumesRef.current);
     if (roomRef.current) applyVolumes(roomRef.current);
   }
@@ -314,6 +314,10 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   }, [settings]);
   useEffect(() => { void roomRef.current?.switchActiveDevice('audiooutput', settings.outputId || 'default').catch(() => {}); }, [settings.outputId]);
   useEffect(() => { if (roomRef.current?.localParticipant.isCameraEnabled && settings.cameraId) void roomRef.current.switchActiveDevice('videoinput', settings.cameraId).catch(() => {}); }, [settings.cameraId]);
+
+  // La prueba de micrófono es privada.
+  const micTesting = useCallStore((s) => s.micTests > 0);
+  useEffect(() => mic.current?.setSilenced(micTesting), [micTesting]);
 
   // Pulsar para hablar.
   const ptt = settings.mode === 'ptt';
@@ -352,18 +356,18 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     };
   }, [ptt, micOn, settings.pttKey, settings.backgroundPtt, status]);
 
-  const shown: Person[] = preview ? [...names.keys()].filter((id) => id !== me?.id).slice(0, 3).map((id, i) => ({ id, micMuted: i > 0 })) : people;
+  const shown: Person[] = preview ? [...names.keys()].filter((id) => id !== me?.id).slice(0, 3).map((id, i) => ({ id, micMuted: i > 0, screenAudio: i === 0 })) : people;
   const speakers = preview ? shown.slice(0, 1).map((p) => p.id) : speaking;
   const nameOf = (id: string) => (names.has(id) ? displayName(names.get(id)!) : 'Participante');
-  const everyone = [{ id: me?.id ?? 'yo', micMuted: !micOn }, ...shown];
-  const tiles: Tile[] = everyone.flatMap(({ id, micMuted }) => {
+  const everyone: Person[] = [{ id: me?.id ?? 'yo', micMuted: !micOn }, ...shown];
+  const tiles: Tile[] = everyone.flatMap(({ id, micMuted, screenAudio }) => {
     const mine = id === me?.id;
-    const base = { user: mine ? me : (names.get(id) ?? null), me: mine, speaking: speakers.includes(id), micMuted };
+    const base = { userId: id, user: mine ? me : (names.get(id) ?? null), me: mine, speaking: speakers.includes(id), micMuted };
     const label = mine ? 'Tú' : nameOf(id);
     const screenKey = `${id}:${Track.Source.ScreenShare}`;
     const list: Tile[] = [{ ...base, key: `${id}:${Track.Source.Camera}`, label, track: videos.get(`${id}:${Track.Source.Camera}`), screen: false }];
     const stream = direct?.local === mine && (mine || direct.peerId === id) ? direct.stream : undefined;
-    if (videos.has(screenKey)) list.push({ ...base, key: screenKey, label: mine ? 'Tu pantalla' : `Pantalla de ${label}`, track: videos.get(screenKey), screen: true, speaking: false });
+    if (videos.has(screenKey)) list.push({ ...base, key: screenKey, label: mine ? 'Tu pantalla' : `Pantalla de ${label}`, track: videos.get(screenKey), screen: true, screenAudio, speaking: false });
     if (stream) list.push({ ...base, key: `${screenKey}:direct`, label: mine ? "Tu pantalla directa" : `Pantalla directa de ${label}`, stream, screen: true, speaking: false });
     return list;
   });
@@ -374,7 +378,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
-    micOn, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
+    micOn, micTesting, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
     toggleMic, toggleCamera, toggleScreen, toggleDeafen, setVolume,
     startDirect, acceptDirect: () => void directRef.current?.accept(), stopDirect: () => directRef.current?.stop(),
     startAudio: () => void roomRef.current?.startAudio().catch(() => setError('No se pudo activar el sonido')),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/Icon';
 import { MicPipeline, micCaptureKey } from '../../../lib/mic';
+import { useCallStore } from '../../../stores/call';
 import { MIN_SENSITIVITY, useVoiceSettings } from '../../../stores/voiceSettings';
 import { FieldError } from '../modals/AddServerModal';
 import { mediaError, useDevices } from './useDevices';
@@ -19,6 +20,10 @@ export function MicTest({ showDevice = true, secondary = false }: { showDevice?:
   latest.current = settings;
   const captureKey = micCaptureKey(settings);
 
+  const inCall = useCallStore((s) => !!s.active);
+
+  // Antes de abrir el micrófono de prueba: la llamada deja de enviar tu voz.
+  useEffect(() => (testing ? useCallStore.getState().beginMicTest() : undefined), [testing]);
   useEffect(() => {
     if (!testing) return;
     let live = true;
@@ -60,6 +65,7 @@ export function MicTest({ showDevice = true, secondary = false }: { showDevice?:
         <button type="button" className={testing || secondary ? 'btn-secondary' : 'btn-primary'} onClick={() => setTesting((t) => !t)}><Icon name={testing ? 'close' : 'mic'} size={18} />{testing ? 'Parar prueba' : 'Probar micrófono'}</button>
         <span ref={meter} className="meter" data-on={testing || undefined} role="img" aria-label={testing ? 'Nivel del micrófono en directo' : 'Medidor en espera'}><span />{threshold !== null && <i style={{ left: `${threshold}%` }} />}</span>
       </div>
+      {testing && inCall && <p className="hint" role="status">La prueba es privada: en la sala no te oyen hasta que la pares.</p>}
       {error && <FieldError>{error}</FieldError>}
     </div>
   );

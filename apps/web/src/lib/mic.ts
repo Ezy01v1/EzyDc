@@ -24,6 +24,7 @@ export class MicPipeline {
   private readonly timer: number;
   private lastLoud = 0;
   private held = false;
+  private silenced = false;
   readonly track: MediaStreamTrack;
 
   private constructor(
@@ -69,6 +70,12 @@ export class MicPipeline {
     this.updateGate();
   }
 
+  /** Durante la prueba de micrófono no sale nada hacia la sala. */
+  setSilenced(silenced: boolean): void {
+    this.silenced = silenced;
+    this.updateGate();
+  }
+
   /** Nivel actual en dBFS (después del volumen de entrada). */
   level(): number {
     this.analyser.getFloatTimeDomainData(this.samples);
@@ -80,7 +87,8 @@ export class MicPipeline {
   private updateGate(): void {
     const { mode, sensitivity } = this.settings;
     let open: boolean;
-    if (mode === 'ptt') open = this.held;
+    if (this.silenced) open = false;
+    else if (mode === 'ptt') open = this.held;
     // En segundo plano el navegador ralentiza los temporizadores: mejor no cortar la voz.
     else if (sensitivity <= MIN_SENSITIVITY || document.hidden) open = true;
     else {

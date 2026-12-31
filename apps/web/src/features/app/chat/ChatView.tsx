@@ -35,6 +35,7 @@ export default function ChatView({
   backTo,
   onBack,
   pane = false,
+  bare = false,
   intro,
   canSend,
   canManageMessages,
@@ -54,6 +55,8 @@ export default function ChatView({
   onBack?: () => void;
   /** Dentro de la bandeja: sin botón de volver ni de silenciar. */
   pane?: boolean;
+  /** Dentro de una sala de voz: sin cabecera. */
+  bare?: boolean;
   /** Sustituye al saludo del principio (en un hilo, el mensaje original). */
   intro?: ReactNode;
   canSend: boolean;
@@ -76,6 +79,8 @@ export default function ChatView({
   const idx = useReadIndex();
   const me = useAuth((s) => s.user?.id);
   const muted = isMuted(idx, channel.id);
+  const name = context.serverId && channel.type !== 'THREAD' && channel.type !== 'VOICE' ? `#${title}` : title;
+  const Shell = bare ? 'section' : 'main';
 
   // Solo este canal recibe payloads completos por el socket.
   useEffect(() => {
@@ -123,14 +128,14 @@ export default function ChatView({
 
   return (
     <ChatCtx.Provider value={context}>
-      <main className={`chat-panel ${slot === 'thread' ? 'thread-chat' : ''} ${pane ? 'chat-pane' : ''}`}>
-        <header className="chat-panel-header">
+      <Shell aria-label={bare ? `Chat de ${title}` : undefined} className={`chat-panel ${slot === 'thread' ? 'thread-chat' : ''} ${pane ? 'chat-pane' : ''}`}>
+        {(!bare || at) && <header className="chat-panel-header">
           {backTo && <Link className="icon-button chat-back" to={backTo} aria-label="Volver"><Icon name="arrow_back" /></Link>}
           {onBack && <button className="icon-button chat-back" onClick={onBack} aria-label="Volver"><Icon name="arrow_back" /></button>}
           {leading}
           <div className="chat-title">
             {eyebrow && <span className="chat-eyebrow">{eyebrow}</span>}
-            <h1>{context.serverId && channel.type !== 'THREAD' ? `#${title}` : title}</h1>
+            <h1>{name}</h1>
             {subtitle && <p>{subtitle}</p>}
           </div>
           {channel.topic && !pane && <p className="chat-topic">{channel.topic}</p>}
@@ -144,7 +149,7 @@ export default function ChatView({
               </button>
             )}
           </div>
-        </header>
+        </header>}
 
         {params.get('welcome') === '1' && slot === 'main' && <div className="notice mx-3 flex justify-between">
           <span>Ya eres miembro de la comunidad. Puedes saludar en este canal.</span>
@@ -176,8 +181,8 @@ export default function ChatView({
                       <p className="text-center text-xs text-fg-subtle">{isFetchingNextPage ? 'Cargando…' : ' '}</p>
                     ) : intro ?? (
                       <>
-                        <h2>{context.serverId && channel.type !== 'THREAD' ? `#${title}` : title}</h2>
-                        <p>{channel.type === 'THREAD' ? 'Aquí empieza el hilo.' : context.serverId ? 'Aquí empieza el canal.' : 'Aquí empieza vuestra conversación.'}</p>
+                        <h2>{name}</h2>
+                        <p>{channel.type === 'THREAD' ? 'Aquí empieza el hilo.' : channel.type === 'VOICE' ? 'Aquí empieza el chat de la sala.' : context.serverId ? 'Aquí empieza el canal.' : 'Aquí empieza vuestra conversación.'}</p>
                       </>
                     )}
                   </div>
@@ -211,9 +216,9 @@ export default function ChatView({
         </Modal>}
         <div className="composer-container">
           <TypingIndicator channelId={channel.id} />
-          <Composer channel={channel} placeholderName={context.serverId && channel.type !== 'THREAD' ? `#${title}` : title} thread={channel.type === 'THREAD'} disabled={!canSend} />
+          <Composer channel={channel} placeholderName={name} thread={channel.type === 'THREAD'} disabled={!canSend} />
         </div>
-      </main>
+      </Shell>
     </ChatCtx.Provider>
   );
 }
