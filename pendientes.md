@@ -20,6 +20,14 @@ La rama de prueba añade modo ligero, pantalla directa para una persona, pulsar 
 
 El flujo de GitHub «Instalador de Windows» genera un artefacto x64 sin publicar una release. Para apuntar a una web de pruebas, se puede pasar una URL HTTPS o configurar `EZYDC_PREVIEW_URL` en el repositorio. El programa carga la web indicada al compilarse. Sus funciones nuevas de web y API requieren que el mismo código también esté desplegado en ese entorno.
 
+## Cambios del 31/12/2026 (sin publicar)
+- [x] Volumen de la pantalla compartida separado del de la voz, solo para quien escucha. Está sobre la pantalla ampliada y en «Personas». Comprobado en una llamada real entre dos cuentas de prueba, con sonido de pantalla generado.
+- [x] Prueba de micrófono privada: mientras dura, la llamada no envía la voz. Comprobado midiendo lo que recibe la otra cuenta.
+- [ ] Repetir ambas cosas con dos personas y sonido de pantalla real.
+- [x] Barra lateral de la llamada con pestañas Personas, Chat y Música, y botón Invitar. Las salas de voz admiten mensajes; su chat también se lee antes de entrar. La música sigue sonando al cambiar de pestaña o salir de la sala.
+- [ ] En móvil la música flotante tapa parte del chat y de los controles.
+- [ ] Ideas para después en la barra: reacciones y sonidos, estado de la conexión, notas compartidas y juegos rápidos.
+
 ## Novedades del 24/12/2026 (integradas en main por el PR 5)
 - [x] Primera llamada larga real (23/12/2026): entre 2 y 3 horas, dos personas, pantalla a 1080p60, fluida según el usuario. También cambiaron foto, color y fondo de perfil.
 - [x] Mensajes que no aparecían: un chat visitado hacía menos de 5 minutos se quedaba con la copia guardada y no mostraba lo que llegaba después (se notó al invitar por chat). Reproducido con prueba automática y comprobado en navegador con dos cuentas.

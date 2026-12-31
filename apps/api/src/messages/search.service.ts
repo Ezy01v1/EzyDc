@@ -21,7 +21,7 @@ export class SearchService {
     const query = toSearchQuery(input.q);
     if (!query) return { items: [], next: null };
     const candidates = await this.prisma.channel.findMany({
-      where: { id: input.channelId, lastMessageId: { not: null }, OR: [{ participants: { some: { userId } } }, { type: { in: ['TEXT', 'ANNOUNCEMENT', 'THREAD'] }, server: { members: { some: { userId } } } }] },
+      where: { id: input.channelId, lastMessageId: { not: null }, OR: [{ participants: { some: { userId } } }, { type: { in: ['TEXT', 'ANNOUNCEMENT', 'VOICE', 'THREAD'] }, server: { members: { some: { userId } } } }] },
       select: { id: true },
     });
     const allowed = await Promise.all(candidates.map(async (c) => {

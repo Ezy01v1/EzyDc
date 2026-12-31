@@ -51,7 +51,7 @@ export class ServersService {
           iconUrl: true,
           ownerId: true,
           channels: {
-            where: { type: { in: ['TEXT', 'ANNOUNCEMENT', 'THREAD'] }, lastMessageId: { not: null } },
+            where: { type: { in: ['TEXT', 'ANNOUNCEMENT', 'VOICE', 'THREAD'] }, lastMessageId: { not: null } },
             select: { id: true, type: true, lastMessageId: true, overwrites: true, parent: { select: { overwrites: true } } },
           },
         },

@@ -192,6 +192,13 @@ async function main() {
     assert.equal((await c.call(`/voice/${roomV.id}/music`)).current,null);
     await c.call(`/voice/${roomV.id}/music`,'POST',{action:'add',url:'https://example.com/a.mp3'},400);
     await c.call(`/voice/${secretRoom.id}/music`,'GET',undefined,404);
+    // Chat de la sala: se escribe, se busca y cuenta como sin leer; el de una sala privada sigue oculto.
+    const roomWord = `sala${suffix}`;
+    const roomMessage = await a.call(`/channels/${roomV.id}/messages`,'POST',{content:roomWord},201);
+    assert.ok((await c.call(`/channels/${roomV.id}/messages`)).some((m)=>m.id===roomMessage.id));
+    assert.equal((await c.call(`/search/messages?q=${roomWord}`)).items[0].message.id,roomMessage.id);
+    assert.equal((await c.call('/servers')).find((s)=>s.id===server.id).unread,true);
+    await c.call(`/channels/${secretRoom.id}/messages`,'POST',{content:'no'},404);
     // Recuperar contraseña: no revela cuentas y rechaza enlaces falsos.
     await new Client().call('/auth/forgot','POST',{email:`nadie${suffix}@example.test`},204);
     await new Client().call('/auth/reset','POST',{token:'x'.repeat(40),password:'nuevaclave123'},400);

@@ -6,6 +6,7 @@ import { displayName, plural } from '../../../lib/format';
 import { useCallStore } from '../../../stores/call';
 import { useOccupants } from '../community/useOccupants';
 import { MicTest } from './MicTest';
+import { RoomChat } from './RoomChat';
 
 /** Antes de entrar en una sala: quién está dentro y prueba de micrófono. */
 export function VoiceLobby({ server, channel }: { server: ServerDetail; channel: ChannelDto }) {
@@ -31,6 +32,7 @@ export function VoiceLobby({ server, channel }: { server: ServerDetail; channel:
         {import.meta.env.DEV && !active && <button className="text-button" onClick={() => join({ ...destination, preview: true })}>Ver controles sin llamar</button>}
       </section>
       {canConnect && <section className="card lobby-test"><h2>Prueba tu micrófono</h2><MicTest secondary /></section>}
+      <section className="card room-chat"><h2>Chat de la sala</h2><RoomChat serverId={server.id} channelId={channel.id} /></section>
     </main>
   );
 }

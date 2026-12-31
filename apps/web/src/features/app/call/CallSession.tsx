@@ -1,15 +1,18 @@
 import type { Track } from 'livekit-client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
 import { Icon, type IconName } from '../../../components/Icon';
 import { Menu, MenuItem } from '../../../components/Menu';
 import { callTime, plural } from '../../../lib/format';
+import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
 import { openSettings } from '../../../stores/ui';
 import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
+import { CallPanel, type PanelTab, VolumeSlider } from './CallPanel';
 import { MiniCall, useMiniWindow } from './MiniCall';
-import { MusicDock } from './MusicDock';
+import { useMusic } from './music';
+import { type DockPlace, MusicDock } from './MusicDock';
 import { ScreenPicker } from './ScreenPicker';
 import { type Call, type Tile, useCall } from './useCall';
 
@@ -28,11 +31,35 @@ export default function CallSession({ destination, compact }: { destination: Cal
   const navigate = useNavigate();
   const mini = useMiniWindow(call.status === 'connected' || call.status === 'reconnecting');
   const [music, setMusic] = useState(false);
-  const extras = { mini, music, toggleMusic: () => setMusic((v) => !v) };
+  const [tab, setTab] = useState<PanelTab>('people');
+  const [place, setPlace] = useState<DockPlace | null>(null);
+  const wide = useMediaQuery('(min-width: 1100px)');
+  const playing = !!useMusic(destination.channelId).music?.current;
+  const placeDock = useCallback((next: DockPlace | null) => setPlace((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), []);
+  // Con la sala ancha la música vive en su pestaña; si no, en la ventana flotante.
+  const inPanel = wide && !compact;
+  const selectTab = (next: PanelTab) => {
+    if (next === 'music') {
+      setMusic(true);
+      if (!inPanel) return;
+    } else if (!playing) setMusic(false);
+    setTab(next);
+  };
+  // Al salir de la sala o estrecharla, el formulario vacío no se queda flotando.
+  useEffect(() => {
+    if (inPanel) return;
+    setTab((t) => (t === 'music' ? 'people' : t));
+    if (!playing) setMusic(false);
+  }, [inPanel]);
+  const extras: Extras = {
+    mini, music, setMusic, wide, tab, selectTab, setPlace: placeDock,
+    musicOn: inPanel ? tab === 'music' : music,
+    toggleMusic: () => (inPanel ? selectTab(tab === 'music' ? 'people' : 'music') : setMusic((v) => !v)),
+  };
   return (
     <>
       <div ref={call.audioRef} hidden />
-      {!destination.preview && <MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} />}
+      {!destination.preview && <MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} place={inPanel ? place : null} hidden={inPanel && !place} />}
       {mini.window && <MiniCall target={mini.window} call={displayCall} name={destination.name} onLeave={leave} />}
       {call.picking && <ScreenPicker onDone={call.picking} direct={call.pickingDirect} />}
       {compact ? <CallBar extras={extras} call={call} destination={destination} onLeave={leave} />
@@ -41,11 +68,11 @@ export default function CallSession({ destination, compact }: { destination: Cal
   );
 }
 
-interface Extras { mini: ReturnType<typeof useMiniWindow>; music: boolean; toggleMusic: () => void }
+interface Extras { mini: ReturnType<typeof useMiniWindow>; music: boolean; musicOn: boolean; toggleMusic: () => void; setMusic: (open: boolean) => void; wide: boolean; tab: PanelTab; selectTab: (tab: PanelTab) => void; setPlace: (place: DockPlace | null) => void }
 function ExtraControls({ extras, disabled }: { extras: Extras; disabled: boolean }) {
   return (
     <>
-      <Control icon="music_note" label="Música" on={extras.music} disabled={disabled} onClick={extras.toggleMusic} />
+      <Control icon="music_note" label="Música" on={extras.musicOn} disabled={disabled} onClick={extras.toggleMusic} />
       {extras.mini.supported && <Control icon="pip" label="Ventana mini" on={!!extras.mini.window} disabled={disabled} onClick={extras.mini.toggle} />}
     </>
   );
@@ -164,29 +191,19 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
       ) : (
         <div className="call-body">
           <div className="call-stage" data-focus={main ? true : undefined}>
-            {main && <CallTile key={main.key} tile={main} main mirror={settings.mirrorCamera} onToggle={() => setFocused(null)} canRestore={focused === main.key} />}
+            {main && <CallTile key={main.key} tile={main} call={call} main mirror={settings.mirrorCamera} onToggle={() => setFocused(null)} canRestore={focused === main.key} />}
             <div className="call-tiles" data-count={Math.min(rest.length, 9)}>
-              {rest.map((t) => <CallTile key={t.key} tile={t} mirror={settings.mirrorCamera} onToggle={() => setFocused(t.key)} />)}
+              {rest.map((t) => <CallTile key={t.key} tile={t} call={call} mirror={settings.mirrorCamera} onToggle={() => setFocused(t.key)} />)}
             </div>
           </div>
-          <details className="call-people" open={window.matchMedia('(min-width: 1100px)').matches}>
-            <summary><h2>Personas</h2><span>{call.count} en la sala</span><Icon name="expand_more" className="details-arrow" /></summary>
-            <ul>
-              {call.people.map((p) => (
-                <li key={p.id} data-speaking={p.speaking || undefined}>
-                  <span className="person-name"><Avatar user={p.user} size={28} /><span className="truncate">{p.name}</span><Icon name={p.micMuted ? 'mic_off' : 'mic'} size={18} className={p.speaking ? 'text-accent' : ''} /></span>
-                  <label><Icon name="volume_up" size={16} /><input type="range" min="0" max="100" value={call.volumes[p.id] ?? 100} aria-label={`Volumen de ${p.name}`} onChange={(e) => call.setVolume(p.id, Number(e.target.value))} /></label>
-                </li>
-              ))}
-              {!call.people.length && <li className="hint">De momento solo estás tú. Comparte la comunidad para que entre alguien más.</li>}
-            </ul>
-          </details>
+          <CallPanel call={call} destination={destination} tab={extras.tab} onTab={extras.selectTab} wide={extras.wide} musicOpen={extras.music} onMusic={extras.setMusic} onPlace={extras.setPlace} />
         </div>
       )}
       <footer className="call-foot">
         {call.error && call.status !== 'disconnected' && <p className="field-error" role="alert"><Icon name="error" size={16} />{call.error}</p>}
         {!call.canSpeak && call.status === 'connected' && <p className="hint">Puedes escuchar. Tu rol no permite usar el micrófono.</p>}
-        {call.ptt && call.micOn && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
+        {call.micTesting && call.micOn && <p className="hint" role="status">Estás probando el micrófono: en la sala no te oyen.</p>}
+        {call.ptt && call.micOn && !call.micTesting && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
         <div className="call-controls">
           <ScreenRoute call={call} />
           <MediaControls call={call} />
@@ -200,7 +217,7 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
   );
 }
 
-function CallTile({ tile, main = false, mirror, onToggle, canRestore = false }: { tile: Tile; main?: boolean; mirror: boolean; onToggle: () => void; canRestore?: boolean }) {
+function CallTile({ tile, call, main = false, mirror, onToggle, canRestore = false }: { tile: Tile; call: Call; main?: boolean; mirror: boolean; onToggle: () => void; canRestore?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const fullscreen = () => void ref.current?.requestFullscreen?.().catch(() => {});
   return (
@@ -208,6 +225,7 @@ function CallTile({ tile, main = false, mirror, onToggle, canRestore = false }: 
       {tile.track ? <Video track={tile.track} mirror={mirror && tile.me && !tile.screen} /> : tile.stream ? <DirectVideo stream={tile.stream} /> : <span className="tile-avatar"><Avatar user={tile.user} size={main ? 96 : 56} /></span>}
       <figcaption><Icon name={tile.screen ? 'screen_share' : tile.micMuted ? 'mic_off' : 'mic'} size={16} className={tile.speaking ? 'text-accent' : ''} /><span className="truncate">{tile.label}</span></figcaption>
       <span className="tile-actions">
+        {main && tile.screenAudio && !tile.me && <VolumeSlider icon="volume_up" label={`Volumen: ${tile.label}`} value={call.volumes[tile.userId]?.screen} onChange={(v) => call.setVolume(tile.userId, 'screen', v)} />}
         {main && (tile.track || tile.stream) && <button className="icon-button" aria-label={`Ver ${tile.label} a pantalla completa`} title="Pantalla completa" onClick={fullscreen}><Icon name="open_in_full" size={18} /></button>}
         {main ? canRestore && <button className="icon-button" aria-label="Volver a la cuadrícula" title="Volver a la cuadrícula" onClick={onToggle}><Icon name="close_fullscreen" size={18} /></button>
           : (tile.track || tile.stream) && <button className="icon-button" aria-label={`Ampliar ${tile.label}`} title="Ampliar" onClick={onToggle}><Icon name="open_in_full" size={18} /></button>}
