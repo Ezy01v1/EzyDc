@@ -7,7 +7,7 @@ const VOLUME_KEY = 'ezydc:music-volume';
 const savedVolume = () => { const v = Number(localStorage.getItem(VOLUME_KEY) ?? 40); return v >= 0 && v <= 100 ? v : 40; };
 
 /** Hueco de la barra lateral donde se coloca; `full` si su pestaña está abierta. */
-export interface DockPlace { top: number; left: number; width: number; height: number; full: boolean }
+export interface DockPlace { top: number; left: number; width: number; height: number; full: boolean; clipTop: number; clipBottom: number }
 
 /** Música compartida. Se queda montada al cambiar de pantalla para no cortar la canción. */
 export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }: { channelId: string; canControl: boolean; open: boolean; onOpen: (open: boolean) => void; place: DockPlace | null; hidden: boolean }) {
@@ -39,8 +39,8 @@ export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }
     : Promise.resolve(false);
   return (
     <aside className="music-dock" aria-label="Música de la llamada" data-docked={place ? (place.full ? 'full' : 'compact') : undefined}
-      style={place ? { top: place.top, left: place.left, width: place.width, height: place.height } : hidden ? { visibility: 'hidden' } : undefined}>
-      <header><Icon name="music_note" /><h2 className="truncate">{place && current ? current.title : 'Música'}</h2>{(!place || current) && <button className="icon-button" aria-label="Cerrar música" title={current ? 'Dejar de oírla solo tú' : 'Cerrar'} onClick={() => onOpen(false)}><Icon name="close" size={18} /></button>}</header>
+      data-playing={current ? true : undefined} style={place ? { top: place.top, left: place.left, width: place.width, height: place.height, clipPath: `inset(${place.clipTop}px 0 ${place.clipBottom}px)` } : hidden ? { visibility: 'hidden' } : undefined}>
+      <header><Icon name="music_note" /><h2 className="truncate">{current ? current.title : 'Música'}</h2>{(!place || current) && <button className="icon-button" aria-label="Cerrar música" title={current ? 'Dejar de oírla solo tú' : 'Cerrar'} onClick={() => onOpen(false)}><Icon name="close" size={18} /></button>}</header>
       {current && (
         <>
           <div className="music-player" data-source={current.source}>
@@ -48,7 +48,6 @@ export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }
               ? <YouTube key={current.id} music={music} volume={volume} onSeek={canControl ? (positionMs) => void act({ action: "seek", itemId: current.id, positionMs }) : undefined} onPlaybackChange={canControl ? setPlayback : undefined} onEnded={() => canControl && next(true)} />
               : <iframe key={current.id} src={`https://open.spotify.com/embed/${current.ref}`} title={current.title} allow="autoplay; encrypted-media; clipboard-write" />}
           </div>
-          <strong className="music-title truncate" title={current.title}>{current.title}</strong>
           {current.source === 'spotify' && <p className="hint">Con Spotify cada persona pulsa reproducir. Entera solo si has entrado en tu cuenta; en el programa de Windows puede sonar solo un fragmento.</p>}
           <div className="music-controls">
             {canControl && current.source === 'youtube' && <button className="icon-button" aria-label={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} title={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} onClick={() => void setPlayback(!music.playing)}><Icon name={music.playing ? 'pause' : 'play_arrow'} /></button>}
