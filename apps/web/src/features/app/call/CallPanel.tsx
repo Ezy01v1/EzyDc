@@ -20,10 +20,10 @@ export function VolumeSlider({ icon, label, value = 100, onChange }: { icon: Ico
   return <label className="volume-slider" title={label}><Icon name={icon} size={16} /><input type="range" min="0" max="100" value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} /></label>;
 }
 
-/** Barra lateral de la sala. En pantallas estrechas la música sigue en su ventana flotante. */
-export function CallPanel({ call, destination, tab, onTab, wide, musicOpen, onMusic, onPlace }: {
+/** Barra lateral de la sala; en pantallas estrechas va debajo de las personas. */
+export function CallPanel({ call, destination, tab, onTab, musicOpen, onMusic, onPlace }: {
   call: Call; destination: CallDestination; tab: PanelTab; onTab: (tab: PanelTab) => void;
-  wide: boolean; musicOpen: boolean; onMusic: (open: boolean) => void; onPlace: (place: DockPlace | null) => void;
+  musicOpen: boolean; onMusic: (open: boolean) => void; onPlace: (place: DockPlace | null) => void;
 }) {
   const { serverId, channelId } = destination;
   const { server, perms } = useServerChat(serverId, channelId);
@@ -33,11 +33,21 @@ export function CallPanel({ call, destination, tab, onTab, wide, musicOpen, onMu
   const current = music?.current ?? null;
   const channel = server.data?.channels.find((c) => c.id === channelId);
   const unread = tab !== 'chat' && !!channel && isUnread(idx, channelId, channel.lastMessageId);
-  const docked = wide && musicOpen && (tab === 'music' || !!current);
+  const docked = musicOpen && (tab === 'music' || !!current);
   const inRoom = new Set(call.people.map((p) => p.id));
+  // En pantallas estrechas, la pestaña que eliges sube a la vista.
+  const panel = useRef<HTMLElement>(null);
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    const el = panel.current!;
+    const body = el.parentElement!;
+    body.scrollBy({ top: el.getBoundingClientRect().top - body.getBoundingClientRect().top, behavior: 'smooth' });
+  }, [tab]);
 
   return (
-    <aside className="call-panel" data-tab={tab} aria-label="Panel de la sala">
+    <aside ref={panel} className="call-panel" data-tab={tab} aria-label="Panel de la sala">
       <div className="picker-tabs" role="tablist" aria-label="Panel de la sala">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" id={`panel-tab-${t.id}`} aria-controls="panel-body" aria-selected={tab === t.id} onClick={() => onTab(t.id)}>
@@ -80,15 +90,22 @@ function DockSlot({ full, source, onPlace }: { full: boolean; source?: string; o
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    const measure = () => { const { top, left, width, height } = el.getBoundingClientRect(); onPlace({ top, left, width, height, full }); };
+    const body = el.closest('.call-body')!;
+    const measure = () => {
+      const { top, left, width, height, bottom } = el.getBoundingClientRect();
+      const view = body.getBoundingClientRect(); // al desplazar la sala, no debe asomar por la cabecera ni por los controles
+      onPlace({ top, left, width, height, full, clipTop: Math.max(0, view.top - top), clipBottom: Math.max(0, bottom - view.bottom) });
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     watch.observe(el.parentElement!);
+    watch.observe(body);
     const room = el.closest('.call-room');
     room?.addEventListener('animationend', measure); // la entrada de la sala desplaza el hueco
+    body.addEventListener('scroll', measure, { passive: true });
     window.addEventListener('resize', measure);
-    return () => { watch.disconnect(); room?.removeEventListener('animationend', measure); window.removeEventListener('resize', measure); };
+    return () => { watch.disconnect(); body.removeEventListener('scroll', measure); room?.removeEventListener('animationend', measure); window.removeEventListener('resize', measure); };
   }, [full, source, onPlace]);
   useEffect(() => () => onPlace(null), [onPlace]);
   return <div ref={ref} className="dock-slot" data-full={full || undefined} data-source={source} />;

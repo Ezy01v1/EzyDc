@@ -5,7 +5,6 @@ import { Avatar } from '../../../components/Avatar';
 import { Icon, type IconName } from '../../../components/Icon';
 import { Menu, MenuItem } from '../../../components/Menu';
 import { callTime, plural } from '../../../lib/format';
-import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
 import { openSettings } from '../../../stores/ui';
 import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
@@ -33,26 +32,23 @@ export default function CallSession({ destination, compact }: { destination: Cal
   const [music, setMusic] = useState(false);
   const [tab, setTab] = useState<PanelTab>('people');
   const [place, setPlace] = useState<DockPlace | null>(null);
-  const wide = useMediaQuery('(min-width: 1100px)');
   const playing = !!useMusic(destination.channelId).music?.current;
   const placeDock = useCallback((next: DockPlace | null) => setPlace((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), []);
-  // Con la sala ancha la música vive en su pestaña; si no, en la ventana flotante.
-  const inPanel = wide && !compact;
+  // En la sala la música vive en su pestaña; fuera, en una ventana flotante (en móvil, una franja encima de la barra).
+  const inPanel = !compact;
   const selectTab = (next: PanelTab) => {
-    if (next === 'music') {
-      setMusic(true);
-      if (!inPanel) return;
-    } else if (!playing) setMusic(false);
+    if (next === 'music') setMusic(true);
+    else if (!playing) setMusic(false);
     setTab(next);
   };
-  // Al salir de la sala o estrecharla, el formulario vacío no se queda flotando.
+  // Al salir de la sala, el formulario vacío no se queda flotando.
   useEffect(() => {
     if (inPanel) return;
     setTab((t) => (t === 'music' ? 'people' : t));
     if (!playing) setMusic(false);
   }, [inPanel]);
   const extras: Extras = {
-    mini, music, setMusic, wide, tab, selectTab, setPlace: placeDock,
+    mini, music, setMusic, tab, selectTab, setPlace: placeDock,
     musicOn: inPanel ? tab === 'music' : music,
     toggleMusic: () => (inPanel ? selectTab(tab === 'music' ? 'people' : 'music') : setMusic((v) => !v)),
   };
@@ -68,7 +64,7 @@ export default function CallSession({ destination, compact }: { destination: Cal
   );
 }
 
-interface Extras { mini: ReturnType<typeof useMiniWindow>; music: boolean; musicOn: boolean; toggleMusic: () => void; setMusic: (open: boolean) => void; wide: boolean; tab: PanelTab; selectTab: (tab: PanelTab) => void; setPlace: (place: DockPlace | null) => void }
+interface Extras { mini: ReturnType<typeof useMiniWindow>; music: boolean; musicOn: boolean; toggleMusic: () => void; setMusic: (open: boolean) => void; tab: PanelTab; selectTab: (tab: PanelTab) => void; setPlace: (place: DockPlace | null) => void }
 function ExtraControls({ extras, disabled }: { extras: Extras; disabled: boolean }) {
   return (
     <>
@@ -196,7 +192,7 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
               {rest.map((t) => <CallTile key={t.key} tile={t} call={call} mirror={settings.mirrorCamera} onToggle={() => setFocused(t.key)} />)}
             </div>
           </div>
-          <CallPanel call={call} destination={destination} tab={extras.tab} onTab={extras.selectTab} wide={extras.wide} musicOpen={extras.music} onMusic={extras.setMusic} onPlace={extras.setPlace} />
+          <CallPanel call={call} destination={destination} tab={extras.tab} onTab={extras.selectTab} musicOpen={extras.music} onMusic={extras.setMusic} onPlace={extras.setPlace} />
         </div>
       )}
       <footer className="call-foot">

@@ -25,7 +25,7 @@ El flujo de GitHub «Instalador de Windows» genera un artefacto x64 sin publica
 - [x] Prueba de micrófono privada: mientras dura, la llamada no envía la voz. Comprobado midiendo lo que recibe la otra cuenta.
 - [ ] Repetir ambas cosas con dos personas y sonido de pantalla real.
 - [x] Barra lateral de la llamada con pestañas Personas, Chat y Música, y botón Invitar. Las salas de voz admiten mensajes; su chat también se lee antes de entrar. La música sigue sonando al cambiar de pestaña o salir de la sala.
-- [ ] En móvil la música flotante tapa parte del chat y de los controles.
+- [x] En móvil la música ya no tapa el chat ni los controles: va dentro de la barra de la sala y, fuera de ella, en una franja propia. También se corrigieron los títulos largos, que escondían el botón de cerrar, y el botón Salir cortado.
 - [ ] Ideas para después en la barra: reacciones y sonidos, estado de la conexión, notas compartidas y juegos rápidos.
 
 ## Novedades del 24/12/2026 (integradas en main por el PR 5)
