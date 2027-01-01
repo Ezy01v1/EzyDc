@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { parseAppLink } from './appLink';
 import { customEmojiUrl } from './emoji';
 
 /**
@@ -75,12 +77,14 @@ function renderInline(text: string, seed: number): ReactNode[] {
     else if (m[4]) out.push(<s key={k}>{tok.slice(2, -2)}</s>);
     else if (m[5]) out.push(<em key={k}>{tok.slice(1, -1)}</em>);
     else if (m[7]) out.push(customEmoji(tok, k));
-    else if (m[6])
-      out.push(
+    else if (m[6]) {
+      const own = parseAppLink(tok);
+      out.push(own ? <Link key={k} to={own.path} title={tok} className="text-accent hover:underline">{own.kind === 'invite' ? 'abrir invitación' : 'abrir en ezyDC'}</Link> :
         <a key={k} href={tok} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
           {tok}
         </a>,
       );
+    }
     last = INLINE.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

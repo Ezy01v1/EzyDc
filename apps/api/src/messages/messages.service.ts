@@ -291,7 +291,7 @@ export class MessagesService {
     for (const m of rows) {
       try {
         await this.perms.assertChannel(m.channelId, userId, Permission.READ_MESSAGE_HISTORY);
-        items.push({ message: toMessageDto(m), serverId: m.channel.serverId, channelName: m.channel.name, parentId: m.channel.type === 'THREAD' ? m.channel.parentId : null });
+        items.push({ message: toMessageDto(m), serverId: m.channel.serverId, channelName: m.channel.name, channelType: m.channel.type, parentId: m.channel.type === 'THREAD' ? m.channel.parentId : null });
       } catch (e) { if (!(e instanceof NotFoundException) && !(e instanceof ForbiddenException)) throw e; }
     }
     return { items, next: rows.length === q.limit ? rows[rows.length - 1]?.id : null };

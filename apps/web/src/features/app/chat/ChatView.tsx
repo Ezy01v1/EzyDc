@@ -216,7 +216,7 @@ export default function ChatView({
         </Modal>}
         <div className="composer-container">
           <TypingIndicator channelId={channel.id} />
-          <Composer channel={channel} placeholderName={name} thread={channel.type === 'THREAD'} disabled={!canSend} />
+          <Composer key={channel.id} channel={channel} placeholderName={name} thread={channel.type === 'THREAD'} disabled={!canSend} />
         </div>
       </Shell>
     </ChatCtx.Provider>

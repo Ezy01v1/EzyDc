@@ -1,5 +1,6 @@
 import { api } from '../../lib/api';
 import { clearOfflineCache } from '../../lib/offline';
+import { clearDrafts } from '../../lib/personal';
 import { dropPushOnLogout } from '../../lib/push';
 import { queryClient } from '../../lib/queryClient';
 import { disconnectSocket } from '../../lib/socket';
@@ -9,6 +10,7 @@ export async function logout(): Promise<void> {
   const id = useAuth.getState().user?.id;
   await dropPushOnLogout(); // antes de cerrar la sesión: la API aún nos reconoce
   await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  if (id) clearDrafts(id);
   if (id) await clearOfflineCache(id);
   disconnectSocket();
   queryClient.clear();
