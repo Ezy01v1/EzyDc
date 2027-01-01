@@ -23,6 +23,8 @@ El flujo de GitHub «Instalador de Windows» genera un artefacto x64 sin publica
 ## Cambios del 31/12/2026 (sin publicar)
 - [x] Volumen de la pantalla compartida separado del de la voz, solo para quien escucha. Está sobre la pantalla ampliada y en «Personas». Comprobado en una llamada real entre dos cuentas de prueba, con sonido de pantalla generado.
 - [x] Prueba de micrófono privada: mientras dura, la llamada no envía la voz. Comprobado midiendo lo que recibe la otra cuenta.
+- [x] Revisión de uso, primera tanda: los enlaces de ezyDC se abren dentro de la app y llevan tarjeta con botón; se guarda el borrador de cada chat; se recuerdan los volúmenes por persona en cada dispositivo; aviso al compartir sin sonido, con botón para activarlo; las salas de voz ya no salen con # en la búsqueda ni en las menciones.
+- [ ] Revisión de uso, lo que queda: llamadas desde un mensaje directo, aviso «Estás silenciado», botón Invitar visible en la comunidad, Amigos en el menú principal, quitar el buscador repetido, portada más corta en comunidades pequeñas, título «Mensajes», icono de eliminar comunidad y filtros cortados en móvil.
 - [ ] Repetir ambas cosas con dos personas y sonido de pantalla real.
 - [x] Barra lateral de la llamada con pestañas Personas, Chat y Música, y botón Invitar. Las salas de voz admiten mensajes; su chat también se lee antes de entrar. La música sigue sonando al cambiar de pestaña o salir de la sala.
 - [x] En móvil la música ya no tapa el chat ni los controles: va dentro de la barra de la sala y, fuera de ella, en una franja propia. También se corrigieron los títulos largos, que escondían el botón de cerrar, y el botón Salir cortado.

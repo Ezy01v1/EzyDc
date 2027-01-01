@@ -1,4 +1,4 @@
-import type { InboxItem, MessageDto, ServerDetail, ServerListItem } from '@ezydc/shared';
+import type { ChannelType, InboxItem, MessageDto, ServerDetail, ServerListItem } from '@ezydc/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -110,7 +110,7 @@ function InboxRow({ item, idx, active, onOpen }: { item: InboxItem; idx: ReadInd
   );
 }
 
-interface MentionResult { items: { message: MessageDto; serverId: string | null; channelName: string | null; parentId: string | null }[]; next: string | null }
+interface MentionResult { items: { message: MessageDto; serverId: string | null; channelName: string | null; channelType: ChannelType; parentId: string | null }[]; next: string | null }
 
 function Mentions() {
   const q = useInfiniteQuery({
@@ -126,13 +126,13 @@ function Mentions() {
   return (
     <>
       <ul className="rows">
-        {items.map(({ message: m, serverId, channelName, parentId }) => (
+        {items.map(({ message: m, serverId, channelName, channelType, parentId }) => (
           <li key={m.id}>
             <Link className="row" to={`/channels/${serverId ?? '@me'}/${parentId ?? m.channelId}${parentId ? `?thread=${m.channelId}` : ''}`}>
               <span className="row-avatar"><Avatar user={m.author} size={40} /></span>
               <span className="row-main">
                 <span className="row-top"><strong>{displayName(m.author)}</strong><time dateTime={m.createdAt}>{listTime(m.createdAt)}</time></span>
-                <span className="row-place">{channelName ? `#${channelName}` : 'Mensaje directo'}</span>
+                <span className="row-place">{!serverId ? 'Mensaje directo' : channelType === 'TEXT' || channelType === 'ANNOUNCEMENT' ? `#${channelName}` : channelName}</span>
                 <span className="row-text">{plainText(m)}</span>
               </span>
             </Link>

@@ -7,6 +7,7 @@ import { api } from '../../../lib/api';
 import { encodeEmojis, useMyEmojis } from '../../../lib/emoji';
 import { displayName } from '../../../lib/format';
 import { encodeMentions, roleCandidates, userCandidates } from '../../../lib/mentions';
+import { loadDraft, saveDraft } from '../../../lib/personal';
 import { hex } from '../../../lib/roles';
 import { getSocket } from '../../../lib/socket';
 import { formatBytes, prepareFile, putToR2 } from '../../../lib/upload';
@@ -46,8 +47,8 @@ export function Composer({ channel, placeholderName, disabled, thread = false }:
   const replyTo = useLive((s) => s.replyTo?.channelId === channel.id ? s.replyTo : null);
   const ctx = useChatContext();
   const { data: emojis = [] } = useMyEmojis();
-  const [text, setText] = useState('');
-  const [caret, setCaret] = useState(0);
+  const [text, setText] = useState(() => loadDraft(me?.id, channel.id));
+  const [caret, setCaret] = useState(text.length);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [files, setFiles] = useState<PendingFile[]>([]);
@@ -59,6 +60,8 @@ export function Composer({ channel, placeholderName, disabled, thread = false }:
   const fileInput = useRef<HTMLInputElement>(null);
   const filesRef = useRef(files);
   filesRef.current = files;
+
+  useEffect(() => saveDraft(me?.id, channel.id, text), [me?.id, channel.id, text]);
 
   // Al salir del canal: cancelar subidas y liberar previsualizaciones.
   useEffect(

@@ -15,6 +15,8 @@ import { useAuth } from '../../../stores/auth';
 import { useLive } from '../../../stores/live';
 import { confirmAction, errorText, toast } from '../../../stores/ui';
 import { type ClientMessage, patchMessage, removeMessage } from '../messageCache';
+import { findAppLinks } from '../../../lib/appLink';
+import { AppLinkCards } from './AppLinkCards';
 import { Attachments } from './Attachments';
 import { Embeds } from './Embeds';
 import { useChatContext } from './chatContext';
@@ -55,6 +57,7 @@ export const MessageItem = memo(function MessageItem({
       }),
     [m.content, m.mentions, ctx.people, ctx.roles],
   );
+  const links = useMemo(() => findAppLinks(m.content), [m.content]);
   const thread = ctx.threads?.get(m.id);
   const mine = m.author?.id === me;
   const highlighted = mentionsMe(m, me, ctx.myRoleIds);
@@ -179,6 +182,7 @@ export const MessageItem = memo(function MessageItem({
           </div>
         )}
         <Attachments items={m.attachments ?? []} />
+        {!m.pending && <AppLinkCards links={links} />}
         <Embeds items={m.embeds ?? []} messageId={m.id} />
         {thread && (
           <button type="button" className="thread-chip" onClick={() => ctx.openThread?.(m.id)}><Icon name="forum" size={16} /><span className="truncate">{thread.name}</span>{thread.replies !== undefined && <span className="shrink-0">· {plural(thread.replies, 'respuesta', 'respuestas')}</span>}</button>

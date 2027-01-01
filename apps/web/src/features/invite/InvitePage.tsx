@@ -1,29 +1,14 @@
-import type { InvitePreview, ServerSummary } from '@ezydc/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { SpaceIcon } from '../../components/Avatar';
 import { Icon } from '../../components/Icon';
-import { api, ApiError } from '../../lib/api';
 import { plural } from '../../lib/format';
 import { AuthLayout, FormError } from '../auth/AuthCard';
-import { queryClient, qk } from '../../lib/queryClient';
+import { useInvite, useJoinInvite } from './useJoinInvite';
 
 export default function InvitePage() {
   const { code = '' } = useParams();
-  const navigate = useNavigate();
-  const preview = useQuery({
-    queryKey: ['invite', code],
-    queryFn: () => api<InvitePreview>(`/invites/${encodeURIComponent(code)}`),
-  });
-  const join = useMutation({
-    mutationFn: () => api<ServerSummary & { destinationId: string | null }>(`/invites/${encodeURIComponent(code)}`, { method: 'POST' }),
-    onSuccess: async (s) => {
-      await queryClient.invalidateQueries({ queryKey: qk.servers });
-      navigate(s.destinationId ? `/channels/${s.id}/${s.destinationId}?welcome=1` : `/channels/${s.id}`, { replace: true });
-    },
-  });
-
-  const gone = preview.error instanceof ApiError && preview.error.status < 500;
+  const { preview, gone } = useInvite(code);
+  const join = useJoinInvite(code, true);
   return (
     <AuthLayout>
       <section className="card auth-card invite-card">

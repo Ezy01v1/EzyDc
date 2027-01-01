@@ -71,7 +71,7 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
       chats: dms.map((d) => ({ key: d.id, kind: 'chats', title: dmTitle(d), detail: d.type === 'GROUP_DM' ? 'Grupo privado' : 'Mensaje directo', icon: d.type === 'GROUP_DM' ? 'group' : 'chat_bubble', open: go(`/channels/@me/${d.id}`) })),
       messages: (wantsMessages ? (found.data?.items ?? []) : []).map((m) => ({
         key: m.message.id, kind: 'messages', title: m.message.text, icon: 'chat',
-        detail: `${m.message.author ? displayName(m.message.author) : 'Alguien'} en ${m.serverId ? `${m.channelType === 'THREAD' ? '' : '#'}${m.channelName} · ${m.serverName}` : (m.channelName ?? 'un grupo')} · ${relativeTime(m.message.createdAt)}`,
+        detail: `${m.message.author ? displayName(m.message.author) : 'Alguien'} en ${m.serverId ? `${m.channelType === 'THREAD' || m.channelType === 'VOICE' ? '' : '#'}${m.channelName} · ${m.serverName}` : (m.channelName ?? 'un grupo')} · ${relativeTime(m.message.createdAt)}`,
         open: go(messageLink(m.serverId, m.channelId, m.message.id, m.parentId)),
       })),
     };

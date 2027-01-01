@@ -116,7 +116,8 @@ function MediaControls({ call }: { call: Call }) {
 function QualityMenu({ sharing, canStartDirect, onDirect }: { sharing: boolean; canStartDirect: boolean; onDirect: () => void }) {
   const { settings, update } = useVoiceSettings();
   return (
-    <Menu label="Calidad de la pantalla" icon="expand_more">
+    <Menu label="Sonido y calidad de la pantalla" icon="expand_more">
+      <MenuItem checked={settings.screenAudio} onClick={() => update({ screenAudio: !settings.screenAudio })}>Compartir con sonido</MenuItem>
       <p className="menu-label">Calidad · máximo por espectador</p>
       {SCREEN_QUALITIES.map((q) => (
         <MenuItem key={q.id} checked={settings.screen === q.id} onClick={() => update({ screen: q.id })}>
@@ -132,7 +133,15 @@ function QualityMenu({ sharing, canStartDirect, onDirect }: { sharing: boolean; 
 }
 
 function ScreenRoute({ call }: { call: Call }) {
-  if (!call.direct) return call.liveKitScreen ? <span className="hint">Pantalla por LiveKit</span> : null;
+  const wantsSound = useVoiceSettings((s) => s.settings.screenAudio);
+  if (!call.direct) {
+    if (!call.liveKitScreen) return null;
+    if (call.screenSound) return <span className="hint">Compartes con sonido</span>;
+    return <span role="status" className="screen-silent"><Icon name="volume_off" size={18} />
+      <span>{wantsSound ? 'Lo que compartes no lleva sonido' : 'Compartes sin sonido'}</span>
+      <button type="button" className="btn-secondary btn-sm" disabled={call.busy} onClick={call.shareWithSound}>{wantsSound ? 'Elegir otra' : 'Activar sonido'}</button>
+    </span>;
+  }
   if (call.direct.state === 'invited') return <span role="status" className="flex items-center gap-2">
     <span>Pantalla directa disponible</span>
     <button type="button" className="btn-primary btn-sm" onClick={call.acceptDirect}>Ver</button>

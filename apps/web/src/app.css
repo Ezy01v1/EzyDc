@@ -711,3 +711,10 @@ details[open] > summary .details-arrow { transform: rotate(180deg); }
   .music-dock:not([data-docked]) { grid-area: music; position: static; width: auto; max-height: none; gap: 0.25rem; padding: 0.375rem 0.75rem; border-width: 1px 0 0; border-radius: 0; box-shadow: none; animation: none; }
   .music-dock[data-playing]:not([data-docked]) > :not(header, .music-player), .music-dock[data-playing]:not([data-docked]) .music-player > .field { display: none; }
 }
+.app-link-card { display: flex; align-items: center; gap: 0.75rem; width: 100%; max-width: 27rem; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-1); line-height: 1.4; }
+.screen-silent { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--warn); }
+@media (max-width: 767px) {
+  .call-foot .call-controls { flex-wrap: wrap; }
+  .call-foot .screen-silent, .call-foot .call-controls > .hint { flex-basis: 100%; justify-content: center; text-align: center; }
+  .call-bar .screen-silent, .call-bar .call-controls > .hint { display: none; }
+}
