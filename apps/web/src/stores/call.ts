@@ -1,10 +1,16 @@
+import type { UserPublic } from '@ezydc/shared';
 import { create } from 'zustand';
 
 export interface CallDestination {
   channelId: string;
   name: string;
+  /** '@me' en una llamada directa. */
   serverId: string;
   serverName: string;
+  /** Llamada directa: la otra persona. */
+  peer?: UserPublic;
+  /** Sustituye al ajuste «Micrófono apagado» al entrar. */
+  mic?: boolean;
   /** Demostración local sin conexión (solo desarrollo). */
   preview?: boolean;
 }

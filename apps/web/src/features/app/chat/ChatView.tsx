@@ -10,6 +10,7 @@ import { useAuth } from '../../../stores/auth';
 import { useLive } from '../../../stores/live';
 import { useMessages } from '../messageCache';
 import { type ChatContext, ChatCtx } from './chatContext';
+import { CallEvent } from './CallEvent';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { TypingIndicator } from './TypingIndicator';
@@ -41,6 +42,7 @@ export default function ChatView({
   canManageMessages,
   context,
   headerActions,
+  banner,
   slot = 'main',
 }: {
   channel: ChannelDto;
@@ -63,6 +65,8 @@ export default function ChatView({
   canManageMessages: boolean;
   context: ChatContext;
   headerActions?: ReactNode;
+  /** Franja bajo la cabecera (llamada en marcha). */
+  banner?: ReactNode;
   slot?: 'main' | 'thread';
 }) {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } = useMessages(channel.id);
@@ -150,6 +154,7 @@ export default function ChatView({
             )}
           </div>
         </header>}
+        {banner}
 
         {params.get('welcome') === '1' && slot === 'main' && <div className="notice mx-3 flex justify-between">
           <span>Ya eres miembro de la comunidad. Puedes saludar en este canal.</span>
@@ -194,6 +199,7 @@ export default function ChatView({
                 const grouped =
                   !!prev &&
                   !m.replyTo &&
+                  prev.type !== 'CALL' &&
                   prev.author?.id === m.author?.id &&
                   new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < GROUP_WINDOW_MS;
                 // Línea "Nuevos" encima del primer mensaje no leído (si no es mío).
@@ -203,7 +209,7 @@ export default function ChatView({
                   <>
                     {newDay && <div className="day-separator" role="separator"><span>{dayLabel(m.createdAt)}</span></div>}
                     {firstUnread && <div className="new-separator" role="separator"><span>NUEVOS</span></div>}
-                    <MessageItem message={m} targeted={m.id === at} grouped={grouped && !firstUnread && !newDay} canManage={canManageMessages} />
+                    {m.type === 'CALL' ? <CallEvent message={m} /> : <MessageItem message={m} targeted={m.id === at} grouped={grouped && !firstUnread && !newDay} canManage={canManageMessages} />}
                   </>
                 );
               }}

@@ -40,6 +40,7 @@ enum MessageType {
   MEMBER_JOIN
   THREAD_STARTER
   WEBHOOK
+  CALL // llamada directa sin contestar
 }
 
 enum RelationshipType {

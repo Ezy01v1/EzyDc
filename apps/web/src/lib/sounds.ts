@@ -7,6 +7,8 @@ const SOUNDS = {
   screenOn: [[587, 0], [740, 0.08], [988, 0.16]],
   screenOff: [[740, 0], [554, 0.09]],
   message: [[880, 0], [1175, 0.07]],
+  ring: [[659, 0], [880, 0.18], [659, 0.5], [880, 0.68]],
+  ringback: [[440, 0], [440, 0.22]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>;
 export type SoundName = keyof typeof SOUNDS;
 

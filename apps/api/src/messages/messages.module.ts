@@ -16,5 +16,6 @@ import { PreviewImagesController } from '../previews/images.controller';
   imports: [EmojisModule, ModerationModule],
   controllers: [MessagesController, MessageActionsController, MentionsController, PreviewImagesController, SearchController],
   providers: [MessagesService, MentionsService, ReactionsService, PreviewsService, SearchService],
+  exports: [MessagesService],
 })
 export class MessagesModule {}

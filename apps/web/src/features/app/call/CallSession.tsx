@@ -22,13 +22,22 @@ const gb = new Intl.NumberFormat('es', { maximumFractionDigits: 2 });
 
 export default function CallSession({ destination, compact }: { destination: CallDestination; compact: boolean }) {
   const call = useCall(destination);
+  const leave = useCallStore((s) => s.leave);
   const light = useVoiceSettings((s) => s.settings.lightMode);
   useEffect(() => {
     document.documentElement.toggleAttribute('data-light-call', light);
     return () => document.documentElement.removeAttribute('data-light-call');
   }, [light]);
+  // En una llamada directa, cuando la otra persona cuelga se acaba. LiveKit ya espera por su cuenta los cortes de red.
+  const met = useRef(false);
+  const waiting = alone(call, destination);
+  if (call.count > 1) met.current = true;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setTimeout(() => { leave(); toast('La llamada ha terminado'); }, met.current ? 3_000 : 30_000);
+    return () => window.clearTimeout(t);
+  }, [waiting]);
   const displayCall = light ? { ...call, tiles: call.tiles.map((tile) => tile.me ? { ...tile, track: undefined, stream: undefined } : tile) } : call;
-  const leave = useCallStore((s) => s.leave);
   const navigate = useNavigate();
   const mini = useMiniWindow(call.status === 'connected' || call.status === 'reconnecting');
   const [music, setMusic] = useState(false);
@@ -61,7 +70,7 @@ export default function CallSession({ destination, compact }: { destination: Cal
       {mini.window && <MiniCall target={mini.window} call={displayCall} name={destination.name} onLeave={leave} />}
       {call.picking && <ScreenPicker onDone={call.picking} direct={call.pickingDirect} />}
       {compact ? <CallBar extras={extras} call={call} destination={destination} onLeave={leave} />
-        : <CallRoom extras={extras} call={displayCall} destination={destination} onLeave={() => { leave(); navigate(`/channels/${destination.serverId}`); }} />}
+        : <CallRoom extras={extras} call={displayCall} destination={destination} onLeave={() => { leave(); if (!destination.peer) navigate(`/channels/${destination.serverId}`); }} />}
     </>
   );
 }
@@ -96,6 +105,7 @@ export function CallTimer({ since }: { since: number | null }) {
 export const statusText = (call: Call) =>
   call.status === 'connecting' ? 'Conectando…' : call.status === 'reconnecting' ? 'Reconectando…' : call.status === 'disconnected' ? 'Sin conexión' : null;
 
+const alone = (call: Call, d: CallDestination) => !!d.peer && call.status === 'connected' && call.count === 1;
 const micLabel = (call: Call) => (call.micOn ? 'Silenciar micrófono' : 'Activar micrófono');
 
 function MediaControls({ call }: { call: Call }) {
@@ -205,9 +215,9 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
   return (
     <main className="call-room" aria-label={`Sala ${destination.name}`}>
       <header className="call-head">
-        <Link to={`/channels/${destination.serverId}`} className="back-link"><Icon name="arrow_back" size={18} />Volver a {destination.serverName}</Link>
-        <div><h1>{destination.name}<span className="hide-sm"> · {destination.serverName}</span></h1>
-          {status ? <span className="tag" role="status"><Icon name="sync" size={14} className={call.status === 'disconnected' ? '' : 'spin'} />{status}</span> : <span className="tag tag-accent"><Icon name="graphic_eq" size={14} />En vivo</span>}
+        <Link to={`/channels/${destination.serverId}`} className="back-link"><Icon name="arrow_back" size={18} />Volver a {destination.peer ? 'mensajes' : destination.serverName}</Link>
+        <div><h1>{destination.name}{!destination.peer && <span className="hide-sm"> · {destination.serverName}</span>}</h1>
+          {!status && alone(call, destination) ? <span className="tag" role="status">{`Esperando a ${destination.name}…`}</span> : status ? <span className="tag" role="status"><Icon name="sync" size={14} className={call.status === 'disconnected' ? '' : 'spin'} />{status}</span> : <span className="tag tag-accent"><Icon name="graphic_eq" size={14} />En vivo</span>}
           <CallTimer since={call.startedAt} />
           {destination.preview && <span className="tag">Demostración, sin llamada</span>}</div>
       </header>

@@ -1,15 +1,18 @@
-import { hasPermission, Permission } from '@ezydc/shared';
+import { type DmChannelDto, hasPermission, Permission } from '@ezydc/shared';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '../../../components/Avatar';
 import { Icon, type IconName } from '../../../components/Icon';
+import { api } from '../../../lib/api';
+import { qk } from '../../../lib/queryClient';
 import { isUnread, useReadIndex } from '../../../lib/unread';
 import { useServerChat } from '../../../lib/useServerChat';
 import type { CallDestination } from '../../../stores/call';
 import { InviteModal } from '../modals/InviteModal';
 import { useMusic } from './music';
 import type { DockPlace } from './MusicDock';
-import { RoomChat } from './RoomChat';
+import { DmRoomChat, RoomChat } from './RoomChat';
 import type { Call } from './useCall';
 
 export type PanelTab = 'people' | 'chat' | 'music';
@@ -26,12 +29,13 @@ export function CallPanel({ call, destination, tab, onTab, musicOpen, onMusic, o
   musicOpen: boolean; onMusic: (open: boolean) => void; onPlace: (place: DockPlace | null) => void;
 }) {
   const { serverId, channelId } = destination;
-  const { server, perms } = useServerChat(serverId, channelId);
+  const { server, perms } = useServerChat(destination.peer ? null : serverId, channelId);
+  const { data: dms } = useQuery({ queryKey: qk.dms, queryFn: () => api<DmChannelDto[]>('/users/me/channels'), enabled: !!destination.peer });
   const { music } = useMusic(channelId);
   const idx = useReadIndex();
   const [inviting, setInviting] = useState(false);
   const current = music?.current ?? null;
-  const channel = server.data?.channels.find((c) => c.id === channelId);
+  const channel = (destination.peer ? dms : server.data?.channels)?.find((c) => c.id === channelId);
   const unread = tab !== 'chat' && !!channel && isUnread(idx, channelId, channel.lastMessageId);
   const docked = musicOpen && (tab === 'music' || !!current);
   const inRoom = new Set(call.people.map((p) => p.id));
@@ -72,7 +76,7 @@ export function CallPanel({ call, destination, tab, onTab, musicOpen, onMusic, o
             {server.data && <button type="button" className="btn-secondary w-full" onClick={() => setInviting(true)}><Icon name="person_add" size={18} />Invitar</button>}
           </>
         )}
-        {tab === 'chat' && <RoomChat serverId={serverId} channelId={channelId} />}
+        {tab === 'chat' && (destination.peer ? <DmRoomChat channelId={channelId} /> : <RoomChat serverId={serverId} channelId={channelId} />)}
         {tab === 'music' && (
           <div className="grid gap-3"><p className="hint">{current ? `Está sonando ${current.title}, pero tú no la oyes.` : 'Pon un enlace de YouTube o Spotify para todos.'}</p>
             <button type="button" className="btn-secondary" onClick={() => onMusic(true)}><Icon name="music_note" size={18} />{current ? 'Volver a oírla' : 'Poner música'}</button></div>

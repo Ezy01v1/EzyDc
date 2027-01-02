@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  CALL_TEXT,
+  type CallOutcome,
   type CreateMessageInput,
   hasPermission,
   type MessageDto,
@@ -194,6 +196,29 @@ export class MessagesService {
     return dto;
   }
 
+  /** Deja constancia en el chat de una llamada que no se contestó. */
+  async recordCall(channelId: string, callerId: string, calleeId: string, outcome: CallOutcome, notify: boolean): Promise<void> {
+    const msg = await this.prisma.$transaction(async (tx) => {
+      const m = await tx.message.create({ data: { channelId, authorId: callerId, type: 'CALL', content: CALL_TEXT[outcome] }, include: messageInclude });
+      await tx.channel.update({ where: { id: channelId }, data: { lastMessageId: m.id } });
+      await this.readStates.markRead(tx, callerId, channelId, m.id);
+      // Quien la rechazó ya sabe que le llamaron.
+      if (!notify) await this.readStates.markRead(tx, calleeId, channelId, m.id);
+      await tx.dmParticipant.updateMany({ where: { channelId, closed: true }, data: { closed: false } });
+      return m;
+    });
+    const dto = toMessageDto(msg);
+    this.realtime.emit(room.channel(channelId), 'MESSAGE_CREATE', dto);
+    this.realtime.emit([room.user(callerId), room.user(calleeId)], 'CHANNEL_ACTIVITY', { serverId: null, channelId, messageId: msg.id, authorId: callerId });
+    if (!notify) {
+      this.realtime.emit(room.user(calleeId), 'CHANNEL_ACK', { channelId, messageId: msg.id });
+      return;
+    }
+    await this.readStates.incrementMentions(channelId, [calleeId]);
+    this.realtime.emit(room.user(calleeId), 'MENTION_CREATE', { serverId: null, channelId, messageId: msg.id });
+    void this.sendNotice(dto, null, [calleeId]).catch(() => {});
+  }
+
   /** Texto legible para la notificación: menciones con nombre, emojis como :nombre:, sin markdown. */
   private async sendNotice(m: MessageDto, serverId: string | null, userIds: string[]): Promise<void> {
     const ch = await this.prisma.channel.findUnique({
@@ -234,10 +259,11 @@ export class MessagesService {
     if (!hasPermission(perms, Permission.VIEW_CHANNEL)) throw new NotFoundException('Canal no encontrado');
     const existing = await this.prisma.message.findFirst({
       where: { id: messageId, channelId },
-      select: { authorId: true, embeds: true },
+      select: { authorId: true, embeds: true, type: true },
     });
     if (!existing) throw new NotFoundException('Mensaje no encontrado');
     if (existing.authorId !== userId) throw new ForbiddenException('Solo puedes editar tus mensajes');
+    if (existing.type === 'CALL') throw new BadRequestException('El registro de una llamada no se puede editar');
     await this.validateEmojis(input.content, meta.serverId, userId, perms);
     await this.rules.checkWords(meta.serverId, perms, input.content);
 

@@ -252,7 +252,12 @@ export class PermissionsService {
     payload: Parameters<ServerToClientEvents[E]>[0],
   ): Promise<void> {
     const io = this.realtime.server;
-    if (!io || !meta.serverId) return;
+    if (!io) return;
+    if (!meta.serverId) {
+      const people = await this.prisma.dmParticipant.findMany({ where: { channelId: meta.id }, select: { userId: true } });
+      if (people.length) io.to(people.map((p) => room.user(p.userId))).emit(event, payload);
+      return;
+    }
     if (await this.isPublic(meta)) {
       io.to(room.server(meta.serverId)).emit(event, payload);
       return;

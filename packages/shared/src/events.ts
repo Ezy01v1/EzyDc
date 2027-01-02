@@ -1,3 +1,4 @@
+import type { IncomingCallDto } from './calls';
 import type { MusicState } from './music';
 import type { ChannelDto, EmbedDto, MemberDto, MessageDto, PresenceStatus, UserPublic } from './types';
 
@@ -51,6 +52,10 @@ export interface ServerToClientEvents {
   MEMBER_UPDATE: (p: { serverId: string; userId: string; roleIds: string[] }) => void;
   /** Cambió la música compartida de una sala de voz. Solo a quien puede ver el canal. */
   MUSIC_UPDATE: (p: MusicState) => void;
+  /** Te llaman por mensaje directo. Sala user:*. */
+  CALL_RING: (p: IncomingCallDto) => void;
+  /** Dejó de sonar: se contestó (en cualquiera de tus dispositivos) o nadie lo hizo. Sala user:*. */
+  CALL_END: (p: { id: string; channelId: string; reason: 'accepted' | 'missed' }) => void;
   TYPING_START: (p: { channelId: string; userId: string; username: string }) => void;
   PRESENCE_UPDATE: (p: { userId: string; status: PresenceStatus }) => void;
 }

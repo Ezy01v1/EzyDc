@@ -10,6 +10,7 @@ import { getVisibleChannels, getSocket } from '../../lib/socket';
 import { localAck, localMention, refreshServerBadges } from '../../lib/unread';
 import { useAuth } from '../../stores/auth';
 import { useLive } from '../../stores/live';
+import { receiveCallEnd, receiveRing, syncRing } from '../../stores/ring';
 import { toast } from '../../stores/ui';
 import { emojisKey } from '../../lib/emoji';
 import { receiveMusic } from './call/music';
@@ -42,6 +43,8 @@ const SERVER_EVENTS = [
   'EMOJIS_UPDATE',
   'MESSAGE_EMBEDS_UPDATE',
   'MUSIC_UPDATE',
+  'CALL_RING',
+  'CALL_END',
 ] as const satisfies readonly (keyof ServerToClientEvents)[];
 
 let overviewTimer: number | undefined;
@@ -70,6 +73,7 @@ export function useRealtime(): void {
 
     const onConnect = async () => {
       live.set({ connected: true, everConnected: true });
+      void syncRing().catch(() => {});
       if (!hadConnected) {
         hadConnected = true;
         return;
@@ -119,6 +123,12 @@ export function useRealtime(): void {
     s.on('MESSAGE_REACTION_REMOVE', (p) =>
       applyReaction(qc, p.channelId, p.messageId, p.emoji, false, p.userId === useAuth.getState().user?.id),
     );
+    s.on('CALL_RING', (call) => {
+      receiveRing(call);
+      if (useAuth.getState().user?.status === 'DND') return;
+      desktopNotice({ title: displayName(call.from), body: 'Te está llamando', tag: call.channelId, onOpen: () => {} });
+    });
+    s.on('CALL_END', (p) => receiveCallEnd(p, (path) => void go.current(path)));
     s.on('MUSIC_UPDATE', (p) => receiveMusic(qc, p));
     s.on('EMOJIS_UPDATE', () => void qc.invalidateQueries({ queryKey: emojisKey }));
     s.on('CHANNEL_ACTIVITY', (p) => {

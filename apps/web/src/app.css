@@ -722,6 +722,26 @@ details[open] > summary .details-arrow { transform: rotate(180deg); }
   .call-foot .screen-silent, .call-foot .call-controls > .hint { flex-basis: 100%; justify-content: center; text-align: center; }
   .call-bar .screen-silent, .call-bar .call-controls > .hint { display: none; }
 }
+
+/* Llamadas directas */
+.ring-who { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1; }
+.ring-strip { display: flex; align-items: center; gap: 0.625rem; flex-shrink: 0; padding: 0.5rem 1.25rem; background: var(--surface-1); border-bottom: 1px solid var(--line); }
+.ring-card { position: fixed; top: 4.5rem; right: 1.25rem; z-index: 80; width: min(22.5rem, calc(100vw - 2rem)); padding: 1.125rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); box-shadow: var(--shadow); animation: pop-in 0.2s ease-out; }
+.ring-card:not(.ring-strip) > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1rem; }
+.ring-card.ring-strip { width: min(28rem, calc(100vw - 2rem)); padding: 0.75rem 1rem; }
+.ring-screen { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(2rem + env(safe-area-inset-top)) 1.25rem calc(2.5rem + env(safe-area-inset-bottom)); background: var(--surface-0); animation: fade-in 0.15s ease-out; }
+.ring-person { display: grid; justify-items: center; gap: 0.375rem; max-width: 100%; text-align: center; }
+.ring-person h2 { margin-top: 1rem; font-size: 1.625rem; overflow-wrap: anywhere; }
+.ring-person p { color: var(--fg-muted); }
+.ring-person[data-ringing] .avatar { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ring-actions { display: flex; justify-content: center; gap: 1.5rem; }
+.ring-action { display: grid; justify-items: center; align-content: start; gap: 0.5rem; width: 6rem; font-size: 0.8125rem; color: var(--fg-muted); }
+.ring-action > span { display: grid; place-items: center; width: 4rem; height: 4rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--fg); }
+.ring-action[data-kind='primary'] > span { border-color: transparent; background: var(--accent-fill); color: var(--accent-foreground); }
+.ring-action[data-kind='danger'] > span { border-color: transparent; background: var(--danger-fill); color: var(--danger-foreground); }
+.call-event { display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1rem; font-size: 0.8125rem; color: var(--fg-subtle); text-align: center; }
+/* Los avisos no tapan los botones de contestar. */
+.app-shell:has(.ring-screen) .toast-region { top: calc(4.5rem + env(safe-area-inset-top)); bottom: auto; }
 .music-player { position: relative; }
 .music-blocked { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; }
 /* Con varios avisos a la vez, los controles pasan a otra línea en vez de cortarse. */
