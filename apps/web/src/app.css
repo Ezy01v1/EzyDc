@@ -722,3 +722,10 @@ details[open] > summary .details-arrow { transform: rotate(180deg); }
   .call-foot .screen-silent, .call-foot .call-controls > .hint { flex-basis: 100%; justify-content: center; text-align: center; }
   .call-bar .screen-silent, .call-bar .call-controls > .hint { display: none; }
 }
+.music-player { position: relative; }
+.music-blocked { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; }
+/* Con varios avisos a la vez, los controles pasan a otra línea en vez de cortarse. */
+.call-foot .call-controls, .call-bar .call-controls { flex-wrap: wrap; }
+.call-controls .screen-silent { white-space: nowrap; }
+.call-bar .screen-silent ~ .screen-silent { display: none; }
+.call-bar:has(.screen-silent) .call-control:not(.call-leave) > span { display: none; }
