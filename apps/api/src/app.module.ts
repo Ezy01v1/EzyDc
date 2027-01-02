@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
+import { CallsModule } from './calls/calls.module';
 import { ChannelsModule } from './channels/channels.module';
 import { UserThrottlerGuard } from './common/throttler.guard';
 import { RedisThrottlerStorage } from './common/redis-throttler.storage';
@@ -55,6 +56,7 @@ import { OverviewModule } from './overview/overview.module';
     MessagesModule,
     RolesModule,
     DmsModule,
+    CallsModule,
     NotificationsModule,
     RealtimeModule,
     MetricsModule,

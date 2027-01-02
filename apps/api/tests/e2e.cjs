@@ -58,6 +58,8 @@ async function main() {
     await a.call(`/channels/${dm.id}/messages`,'POST',{content:'hello friend'},201);
     await b.call(`/users/me/relationships/${a.user.id}`,'PUT',{action:'block'},204);
     await a.call(`/channels/${dm.id}/messages`,'POST',{content:'blocked'},403);
+    await a.call(`/voice/${dm.id}/token`,'POST',undefined,403);
+    await c.call(`/voice/${dm.id}/token`,'POST',undefined,404);
     await b.call(`/users/me/relationships/${a.user.id}`,'PUT',{action:'remove'},204);
     const server = await a.call('/servers','POST',{name:`E2E ${suffix}`},201); servers.push(server.id);
     let detail = await a.call(`/servers/${server.id}`);
@@ -77,6 +79,28 @@ async function main() {
     await a.call(`/channels/${ch.id}/messages`,'POST',{content:'Main channel remains subscribed'},201); await mainMessage;
     const threadMessage = event(socket,'MESSAGE_CREATE',(m)=>m.channelId===thread.id);
     await a.call(`/channels/${thread.id}/messages`,'POST',{content:'Thread receives realtime messages'},201); await threadMessage;
+    // Llamadas directas (necesita LiveKit configurado en la API): cancelar, rechazar y contestar.
+    if (process.env.E2E_VOICE) {
+      await c.call(`/calls/${dm.id}`,'POST',{},404);
+      const ring = () => event(socket,'CALL_RING',(p)=>p.channelId===dm.id);
+      const ended = (reason) => event(socket,'CALL_END',(p)=>p.channelId===dm.id&&p.reason===reason);
+      let rings = ring(); let call = await a.call(`/calls/${dm.id}`,'POST',{}); assert.equal(call.state,'ringing');
+      const heard = await rings; assert.equal(heard.from.id,a.user.id); assert.equal(heard.from.email,undefined);
+      assert.equal((await b.call('/calls/current')).call.id,call.id); assert.equal((await a.call('/calls/current')).call,null);
+      let over = ended('missed'); let missed = event(socket,'NOTICE',(n)=>n.channelId===dm.id);
+      await a.call(`/calls/${dm.id}/end`,'POST',{id:call.id},204); await over; assert.equal((await missed).body,'Llamada perdida');
+      const entry = (await b.call(`/channels/${dm.id}/messages`)).at(-1); assert.equal(entry.type,'CALL'); assert.equal(entry.author.id,a.user.id);
+      await a.call(`/channels/${dm.id}/messages/${entry.id}`,'PATCH',{content:'otro'},400);
+      call = await a.call(`/calls/${dm.id}`,'POST',{}); await b.call(`/calls/${dm.id}/end`,'POST',{id:call.id},204);
+      assert.equal((await b.call('/users/me/read-states')).readStates.find((r)=>r.channelId===dm.id).mentionCount,0);
+      call = await a.call(`/calls/${dm.id}`,'POST',{}); over = ended('accepted');
+      await b.call(`/calls/${dm.id}/accept`,'POST',{id:call.id},204); await over;
+      await b.call(`/calls/${dm.id}/accept`,'POST',{id:call.id},404);
+      assert.ok((await b.call(`/voice/${dm.id}/token`,'POST',undefined,201)).canSpeak);
+      const song = event(socket,'MUSIC_UPDATE',(m)=>m.channelId===dm.id);
+      await a.call(`/voice/${dm.id}/music`,'POST',{action:'add',url:'https://youtu.be/jNQXAC9IVRw'}); await song;
+      await a.call(`/voice/${dm.id}/music`,'POST',{action:'stop'});
+    }
     // Avisos fuera de la ventana y solicitudes de amistad en vivo.
     const notice = event(socket,'NOTICE',(n)=>n.channelId===ch.id);
     const ping = await a.call(`/channels/${ch.id}/messages`,'POST',{content:`ping <@${b.user.id}>`},201);

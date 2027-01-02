@@ -24,7 +24,7 @@ export interface Tile { key: string; userId: string; screenAudio?: boolean; user
 interface Grant { url: string; token: string; canSpeak: boolean; canStream: boolean }
 
 /** Una llamada: conexión, micrófono, cámara, pantalla y audio recibido. */
-export function useCall({ channelId, serverId, preview = false }: CallDestination) {
+export function useCall({ channelId, serverId, preview = false, peer, mic: micAtJoin }: CallDestination) {
   const qc = useQueryClient();
   const me = useAuth((s) => s.user);
   const settings = useVoiceSettings((s) => s.settings);
@@ -61,8 +61,9 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const [pickingDirect, setPickingDirect] = useState(false);
   const [picking, setPicking] = useState<((choice: { id: string; audio: boolean } | null) => void) | null>(null);
 
-  const { data: members } = useQuery({ queryKey: qk.members(serverId), queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`), staleTime: 60_000 });
-  const names = useMemo(() => new Map((members?.items ?? []).map((m) => [m.user.id, m.user])), [members]);
+  const { data: members } = useQuery({ queryKey: qk.members(serverId), queryFn: () => api<Page<MemberDto>>(`/servers/${serverId}/members?limit=1000`), staleTime: 60_000, enabled: !peer });
+  const names = useMemo(() => new Map((peer ? [peer] : (members?.items ?? []).map((m) => m.user)).map((u) => [u.id, u])), [members, peer]);
+  const startMuted = micAtJoin === undefined ? settings.joinMuted : !micAtJoin;
 
   const isCurrent = (room: Room) => roomRef.current === room;
 
@@ -161,8 +162,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
       sync();
       applyVolumes(room);
       refreshRooms();
-      if (grant.canSpeak && !latest.current.joinMuted) await openMic(room).catch((e) => setError(mediaError(e, 'micrófono')));
-      if (grant.canStream && !latest.current.joinCameraOff && isCurrent(room)) await setCamera(room, true).catch((e) => setError(mediaError(e, 'cámara')));
+      if (grant.canSpeak && !(micAtJoin === undefined ? latest.current.joinMuted : !micAtJoin)) await openMic(room).catch((e) => setError(mediaError(e, 'micrófono')));
+      if (grant.canStream && !peer && !latest.current.joinCameraOff && isCurrent(room)) await setCamera(room, true).catch((e) => setError(mediaError(e, 'cámara')));
     } catch (e) {
       directScreen.dispose();
       if (isCurrent(room)) {
@@ -387,7 +388,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
-    micOn, mutedOnEntry: status === 'connected' && grants.canSpeak && settings.joinMuted && !micOn && !micUsed, micTesting, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, screenSound, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
+    micOn, mutedOnEntry: status === 'connected' && grants.canSpeak && startMuted && !micOn && !micUsed, micTesting, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, screenSound, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
     toggleMic, toggleCamera, toggleScreen: () => toggleScreen(),
     shareWithSound: () => { useVoiceSettings.getState().update({ screenAudio: true }); toggleScreen(true); }, toggleDeafen, setVolume,
     startDirect, acceptDirect: () => void directRef.current?.accept(), stopDirect: () => directRef.current?.stop(),

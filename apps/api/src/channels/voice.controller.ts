@@ -43,7 +43,8 @@ export class VoiceController {
 
   private async voiceChannel(channelId: string, userId: string, ...flags: bigint[]) {
     const meta = await this.permissions.assertChannel(channelId, userId, Permission.CONNECT, ...flags);
-    if (meta.type !== 'VOICE') throw new NotFoundException('Canal de voz no encontrado');
+    if (meta.type === 'DM') await this.voice.directPeer(channelId, userId);
+    else if (meta.type !== 'VOICE') throw new NotFoundException('Canal de voz no encontrado');
     return meta;
   }
 
@@ -51,10 +52,11 @@ export class VoiceController {
   @Header('Cache-Control', 'no-store')
   async token(@Param('channelId', new ZodPipe(IdParam)) channelId: string, @CurrentUser() userId: string) {
     const { meta, perms } = await this.permissions.channelPermissions(channelId, userId);
-    if (!hasPermission(perms, Permission.VIEW_CHANNEL) || meta.type !== 'VOICE') {
+    if (!hasPermission(perms, Permission.VIEW_CHANNEL) || !['VOICE', 'DM'].includes(meta.type)) {
       throw new NotFoundException('Canal de voz no encontrado');
     }
     if (!hasPermission(perms, Permission.CONNECT)) throw new ForbiddenException('No tienes permiso para entrar');
+    if (meta.type === 'DM') await this.voice.directPeer(channelId, userId);
     const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = process.env;
     if (!url || !key || !secret) throw new ServiceUnavailableException('El servicio de voz todavía no está configurado');
     const canSpeak = hasPermission(perms, Permission.SPEAK);

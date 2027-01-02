@@ -2,9 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/Icon';
 import { toast } from '../../../stores/ui';
 import { type LocalMusic, musicPosition, useMusic } from './music';
-
-const VOLUME_KEY = 'ezydc:music-volume';
-const savedVolume = () => { const v = Number(localStorage.getItem(VOLUME_KEY) ?? 40); return v >= 0 && v <= 100 ? v : 40; };
+import { useMusicVolume } from './musicVolume';
 
 /** Hueco de la barra lateral donde se coloca; `full` si su pestaña está abierta. */
 export interface DockPlace { top: number; left: number; width: number; height: number; full: boolean; clipTop: number; clipBottom: number }
@@ -14,7 +12,7 @@ export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }
   const { music, act } = useMusic(channelId);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  const [volume, setVolume] = useState(savedVolume);
+  const { volume, setVolume } = useMusicVolume();
   const current = music?.current ?? null;
 
   // Si alguien pone música, se abre sola; si la cierras, no vuelve hasta que tú la abras o empiece otra tanda.
@@ -52,7 +50,7 @@ export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }
           <div className="music-controls">
             {canControl && current.source === 'youtube' && <button className="icon-button" aria-label={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} title={music.playing ? 'Pausar para todos' : 'Reproducir para todos'} onClick={() => void setPlayback(!music.playing)}><Icon name={music.playing ? 'pause' : 'play_arrow'} /></button>}
             {canControl && <button className="icon-button" aria-label="Siguiente" title="Siguiente" onClick={() => next()}><Icon name="skip_next" /></button>}
-            {current.source === 'youtube' && <label title="Volumen, solo para ti"><Icon name="volume_up" size={18} /><input type="range" min={0} max={100} value={volume} aria-label="Volumen de la música" onChange={(e) => { const v = Number(e.target.value); setVolume(v); localStorage.setItem(VOLUME_KEY, String(v)); }} /></label>}
+            {current.source === 'youtube' && <label title="Volumen, solo para ti"><Icon name="volume_up" size={18} /><input type="range" min={0} max={100} value={volume} aria-label="Volumen de la música" onChange={(e) => setVolume(Number(e.target.value))} /></label>}
             {canControl && <button className="btn-secondary btn-sm" onClick={() => void act({ action: 'stop' })}>Quitar</button>}
           </div>
         </>
@@ -77,7 +75,7 @@ export function MusicDock({ channelId, canControl, open, onOpen, place, hidden }
 }
 
 // ── Reproductor oficial de YouTube ──
-interface YtPlayer { playVideo(): void; pauseVideo(): void; seekTo(s: number, allow: boolean): void; getCurrentTime(): number; getDuration(): number; getPlayerState(): number; setVolume(v: number): void; destroy(): void }
+interface YtPlayer { playVideo(): void; pauseVideo(): void; seekTo(s: number, allow: boolean): void; getCurrentTime(): number; getDuration(): number; getPlayerState(): number; setVolume(v: number): unknown; unMute(): unknown; destroy(): void }
 interface YtApi { Player: new (el: HTMLElement, o: object) => YtPlayer }
 declare global { interface Window { YT?: YtApi; onYouTubeIframeAPIReady?: () => void } }
 const PLAYING = 1;
@@ -114,6 +112,12 @@ function YouTube({ music, volume, onEnded, onPlaybackChange, onSeek }: {
   const aligned = useRef<boolean | null>(null);
   const sending = useRef(false);
 
+  function applyVolume() {
+    const p = player.current;
+    if (!p) return;
+    p.setVolume(latest.current.volume);
+    if (latest.current.volume > 0) p.unMute(); // YouTube recuerda por su cuenta si lo silenciaste
+  }
   function sync(force: boolean) {
     const p = player.current;
     if (!p) return;
@@ -139,7 +143,7 @@ function YouTube({ music, volume, onEnded, onPlaybackChange, onSeek }: {
         width: '100%', height: '100%', videoId: latest.current.music.current!.ref,
         playerVars: { playsinline: 1, rel: 0, origin: location.origin, start: Math.floor(musicPosition(latest.current.music) / 1000) },
         events: {
-          onReady: () => { if (!live) return; player.current = created; created!.setVolume(latest.current.volume); sync(true); },
+          onReady: () => { if (!live) return; player.current = created; applyVolume(); sync(true); },
           onAutoplayBlocked: () => { if (live) setBlocked(true); },
           onStateChange: ({ data }: { data: number }) => {
             if (!live) return;
@@ -171,11 +175,12 @@ function YouTube({ music, volume, onEnded, onPlaybackChange, onSeek }: {
     const timer = window.setInterval(() => { if (player.current?.getPlayerState() === PLAYING && latest.current.music.playing) sync(false); }, 10_000);
     return () => { live = false; window.clearInterval(timer); player.current = null; created?.destroy(); };
   }, []);
-  useEffect(() => sync(true), [music.playing, music.startedAt]);
-  useEffect(() => player.current?.setVolume(volume), [volume]);
+  useEffect(() => { sync(true); }, [music.playing, music.startedAt]);
+  // Con llaves: YouTube devuelve el reproductor y React lo ejecutaría como función de limpieza.
+  useEffect(() => { applyVolume(); }, [volume]);
   return <>
     <div ref={box} className="music-video" />
-    {blocked && music.playing && <button type="button" className="btn-secondary btn-sm" onClick={() => sync(true)}>Activar reproducción</button>}
+    {blocked && music.playing && <button type="button" className="btn-primary music-blocked" onClick={() => sync(true)}>Activar reproducción</button>}
     {duration > 0 && <SharedProgress music={music} duration={duration} onSeek={onSeek} />}
   </>;
 }

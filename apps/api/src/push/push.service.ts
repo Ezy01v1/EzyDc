@@ -53,12 +53,12 @@ export class PushService {
   }
 
   /** Lanza el envío sin bloquear la petición que lo provoca. */
-  notify(userIds: string[], ctx: { channelId: string; serverId: string | null }, payload: PushPayload): void {
+  notify(userIds: string[], ctx: { channelId: string; serverId: string | null }, payload: PushPayload, ttlSeconds = 3600): void {
     if (!this.enabled || userIds.length === 0) return;
-    void this.send(userIds.slice(0, MAX_PER_SEND), ctx, payload).catch((e: Error) => this.log.warn(`push: ${e.message}`));
+    void this.send(userIds.slice(0, MAX_PER_SEND), ctx, payload, ttlSeconds).catch((e: Error) => this.log.warn(`push: ${e.message}`));
   }
 
-  private async send(userIds: string[], ctx: { channelId: string; serverId: string | null }, payload: PushPayload): Promise<void> {
+  private async send(userIds: string[], ctx: { channelId: string; serverId: string | null }, payload: PushPayload, ttlSeconds: number): Promise<void> {
     // 1) Fuera quien tiene sockets abiertos.
     const conns = await this.presence.counts(userIds);
     let targets = userIds.filter((_, i) => !conns[i] || conns[i]! <= 0);
@@ -84,7 +84,7 @@ export class PushService {
       subs.map(async (s) => {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, {
-            TTL: 3600,
+            TTL: ttlSeconds,
             urgency: 'high',
             topic: payload.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32),
             timeout: 5000,

@@ -10,6 +10,7 @@ import { qk } from '../../lib/queryClient';
 import { useCallStore } from '../../stores/call';
 import { useLive } from '../../stores/live';
 import { useUi } from '../../stores/ui';
+import { DirectCalls } from './call/DirectCall';
 import { DmView } from './dms/DmView';
 import { OfflineBanner, TabBar, TopBar } from './Navigation';
 import { InboxPage } from './pages/InboxPage';
@@ -43,8 +44,8 @@ export default function AppLayout({ page }: { page: AppPage }) {
   // Misma caché que ServerView: aquí solo se mira el tipo del canal.
   const { data: detail } = useQuery({ queryKey: qk.server(serverId ?? ''), queryFn: () => api<ServerDetail>(`/servers/${serverId}`), enabled: inServer });
   const isVoiceRoom = inServer && detail?.channels.find((c) => c.id === channelId)?.type === 'VOICE';
-  const immersive = page === 'channels' && !!channelId && !isVoiceRoom; // chat a pantalla completa en móvil
   const inCallRoom = !!call && channelId === call.channelId;
+  const immersive = page === 'channels' && !!channelId && !isVoiceRoom && !inCallRoom; // chat a pantalla completa en móvil
 
   return (
     <div className="app-shell" data-immersive={immersive || undefined} data-call={call ? (inCallRoom ? 'room' : 'bar') : undefined}>
@@ -68,6 +69,7 @@ export default function AppLayout({ page }: { page: AppPage }) {
       )}
       <TabBar servers={servers.data ?? []} inVoiceRoom={isVoiceRoom} />
       {settings && <Suspense fallback={null}><UserSettings onClose={() => useUi.getState().set({ settings: null })} /></Suspense>}
+      <DirectCalls />
       <Overlays />
     </div>
   );

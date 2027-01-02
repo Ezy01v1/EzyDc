@@ -12,6 +12,7 @@ import { isMuted, isUnread, mentionCount, toggleMute, useReadIndex } from '../..
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { useLive } from '../../../stores/live';
 import { confirmAction, errorText, toast } from '../../../stores/ui';
+import { CallButton, CallStrip } from '../call/DirectCall';
 import { GroupSettings } from './GroupSettings';
 import { NewDmModal } from './NewDmModal';
 import { useDmContext } from './useDmContext';
@@ -48,8 +49,10 @@ export function DmView({ channelId }: { channelId: string }) {
             canSend
             canManageMessages={false}
             context={context}
+            banner={other && <CallStrip channelId={dm.id} />}
             headerActions={
               <>
+                {other && <CallButton channelId={dm.id} peer={other} />}
                 {dm.type === 'GROUP_DM' && <button className="btn-secondary btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={16} /><span className="hide-sm">Editar grupo</span></button>}
                 <button className="icon-button" aria-label={other ? 'Ver perfil' : 'Ver personas'} title={other ? 'Perfil' : 'Personas'} aria-pressed={showPanel} onClick={togglePanel}><Icon name={other ? 'person' : 'group'} /></button>
               </>
