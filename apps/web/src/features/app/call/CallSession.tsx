@@ -2,15 +2,17 @@ import type { Track } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
+import { ErrorBoundary } from '../../../components/ErrorBoundary';
 import { Icon, type IconName } from '../../../components/Icon';
 import { Menu, MenuItem } from '../../../components/Menu';
 import { callTime, plural } from '../../../lib/format';
 import { type CallDestination, roomPath, useCallStore } from '../../../stores/call';
-import { openSettings } from '../../../stores/ui';
+import { openSettings, toast } from '../../../stores/ui';
 import { gbPerHour, keyLabel, RECOMMENDED_QUALITY, SCREEN_QUALITIES, useVoiceSettings } from '../../../stores/voiceSettings';
 import { CallPanel, type PanelTab, VolumeSlider } from './CallPanel';
 import { MiniCall, useMiniWindow } from './MiniCall';
 import { useMusic } from './music';
+import { DEFAULT_MUSIC_VOLUME, useMusicVolume } from './musicVolume';
 import { type DockPlace, MusicDock } from './MusicDock';
 import { ScreenPicker } from './ScreenPicker';
 import { type Call, type Tile, useCall } from './useCall';
@@ -55,7 +57,7 @@ export default function CallSession({ destination, compact }: { destination: Cal
   return (
     <>
       <div ref={call.audioRef} hidden />
-      {!destination.preview && <MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} place={inPanel ? place : null} hidden={inPanel && !place} />}
+      {!destination.preview && <ErrorBoundary retryKey={music} onError={() => { setMusic(false); toast('La música ha fallado. Puedes volver a abrirla.', 'error'); }}><MusicDock channelId={destination.channelId} canControl={call.canSpeak} open={music} onOpen={setMusic} place={inPanel ? place : null} hidden={inPanel && !place} /></ErrorBoundary>}
       {mini.window && <MiniCall target={mini.window} call={displayCall} name={destination.name} onLeave={leave} />}
       {call.picking && <ScreenPicker onDone={call.picking} direct={call.pickingDirect} />}
       {compact ? <CallBar extras={extras} call={call} destination={destination} onLeave={leave} />
@@ -132,6 +134,15 @@ function QualityMenu({ sharing, canStartDirect, onDirect }: { sharing: boolean; 
   );
 }
 
+/** Hay música, pero tú no la oyes: la cerraste o está a cero. */
+function MusicNotice({ channelId, open, onOpen }: { channelId: string; open: boolean; onOpen: (open: boolean) => void }) {
+  const current = useMusic(channelId).music?.current;
+  const { volume, setVolume } = useMusicVolume();
+  if (!current || (open && (volume > 0 || current.source !== 'youtube'))) return null;
+  return <span role="status" className="screen-silent"><Icon name="music_note" size={18} /><span>Hay música y no la oyes</span>
+    <button type="button" className="btn-secondary btn-sm" onClick={() => { if (!volume) setVolume(DEFAULT_MUSIC_VOLUME); onOpen(true); }}>Oír</button></span>;
+}
+
 function ScreenRoute({ call }: { call: Call }) {
   const wantsSound = useVoiceSettings((s) => s.settings.screenAudio);
   if (!call.direct) {
@@ -172,6 +183,7 @@ function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call:
       {call.error && <span className="call-error" role="alert">{call.error}</span>}
       <div className="call-controls">
         <MutedNotice call={call} />
+        <MusicNotice channelId={destination.channelId} open={extras.music} onOpen={extras.setMusic} />
         <ScreenRoute call={call} />
         {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <><MediaControls call={call} /><ExtraControls extras={extras} disabled={call.status !== 'connected'} /></>}
         {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
@@ -219,6 +231,7 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
         {call.ptt && call.micOn && !call.micTesting && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
         <div className="call-controls">
           <MutedNotice call={call} />
+          <MusicNotice channelId={destination.channelId} open={extras.music} onOpen={extras.setMusic} />
           <ScreenRoute call={call} />
           <MediaControls call={call} />
           <ExtraControls extras={extras} disabled={call.status !== 'connected'} />

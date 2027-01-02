@@ -3,6 +3,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useMatches } from 'react-router';
 import type { AppPage } from './features/app/AppLayout';
 import { Connecting } from './components/Connecting';
+import { RouteError } from './components/ErrorBoundary';
 import { Splash } from './components/Splash';
 import { type BootPhase, bootSession } from './lib/boot';
 import { lastUser, rememberUser, startOfflineCache } from './lib/offline';
@@ -56,7 +57,7 @@ const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <Navigate to="/channels" replace /> },
-]);
+].map((route) => ({ ...route, errorElement: <RouteError /> })));
 
 registerServiceWorker((url) => void router.navigate(url));
 
