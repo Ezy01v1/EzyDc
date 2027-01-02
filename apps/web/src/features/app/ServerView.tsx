@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon';
 import { Menu, MenuItem } from '../../components/Menu';
 import { EmptyState, ErrorState, ListSkeleton } from '../../components/States';
 import { ApiError } from '../../lib/api';
-import { rememberServer } from '../../lib/lastServer';
+import { rememberChannel, rememberServer } from '../../lib/lastServer';
 import { isMuted, toggleMute, useReadIndex } from '../../lib/unread';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useServerChat } from '../../lib/useServerChat';
@@ -32,6 +32,12 @@ export function ServerView({ serverId, channelId }: { serverId: string; channelI
   const { server, perms, context } = useServerChat(serverId, channelId, openThread);
 
   useEffect(() => { if (server.data) rememberServer(server.data.id); }, [server.data]);
+  const opened = channelId ? server.data?.channels.find((c) => c.id === channelId)?.type : undefined;
+  useEffect(() => {
+    if (!server.data || !channelId) return;
+    if (opened === 'TEXT' || opened === 'ANNOUNCEMENT') rememberChannel(serverId, channelId);
+    else if (!opened) rememberChannel(serverId, null); // borrado o sin permiso
+  }, [server.data, serverId, channelId, opened]);
   useEffect(() => setDrawer(false), [channelId]);
 
   if (server.error instanceof ApiError && server.error.status === 404) return <Navigate to="/comunidades" replace />;
