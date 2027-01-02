@@ -9,6 +9,7 @@ import { displayName } from '../../../lib/format';
 import { qk } from '../../../lib/queryClient';
 import { isMuted, isUnread, mentionCount, useReadIndex } from '../../../lib/unread';
 import { CreateChannelModal } from '../modals/CreateChannelModal';
+import { InviteModal } from '../modals/InviteModal';
 import { CommunityMenu } from './CommunityMenu';
 import { useOccupants } from './useOccupants';
 
@@ -31,6 +32,7 @@ export function ChannelSidebar({ server, activeChannelId }: { server: ServerDeta
   const serverMuted = isMuted(idx, server.id);
   const [creatingIn, setCreatingIn] = useState<string | null | undefined>(undefined);
   const [editing, setEditing] = useState<ChannelDto | null>(null);
+  const [inviting, setInviting] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const canManage = hasPermission(BigInt(server.myPermissions), Permission.MANAGE_CHANNELS);
   const canEdit = (id: string) => {
@@ -59,6 +61,7 @@ export function ChannelSidebar({ server, activeChannelId }: { server: ServerDeta
     <aside className="side-panel">
       <div className="side-head">
         <Link to={`/channels/${server.id}`} className="back-link"><Icon name="arrow_back" size={18} /><span className="truncate">{server.name}</span></Link>
+        {hasPermission(BigInt(server.myPermissions), Permission.CREATE_INVITE) && <button className="icon-button" title="Invitar personas" aria-label="Invitar personas" onClick={() => setInviting(true)}><Icon name="person_add" size={18} /></button>}
         <CommunityMenu server={server} />
       </div>
       <nav aria-label="Canales">
@@ -108,6 +111,7 @@ export function ChannelSidebar({ server, activeChannelId }: { server: ServerDeta
           </div>
         ))}
       </nav>
+      {inviting && <InviteModal serverId={server.id} serverName={server.name} channels={server.channels} onClose={() => setInviting(false)} />}
       {creatingIn !== undefined && <CreateChannelModal server={server} parentId={creatingIn} onClose={() => setCreatingIn(undefined)} />}
       <Suspense fallback={null}>{editing && <ChannelSettings server={server} channel={server.channels.find((c) => c.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}</Suspense>
     </aside>

@@ -7,7 +7,7 @@ import { Icon } from '../../../components/Icon';
 import { EmptyState, ErrorState, ListSkeleton } from '../../../components/States';
 import { api } from '../../../lib/api';
 import { displayName, listTime, plainText, plural } from '../../../lib/format';
-import { lastServer } from '../../../lib/lastServer';
+import { communityPath, lastServer } from '../../../lib/lastServer';
 import { qk } from '../../../lib/queryClient';
 import { isMuted, isUnread, mentionCount, type ReadIndex, useReadIndex } from '../../../lib/unread';
 import { useMediaQuery } from '../../../lib/useMediaQuery';
@@ -49,9 +49,9 @@ export function InboxPage({ servers }: { servers: ServerListItem[] }) {
   return (
     <div className="inbox">
       <InboxAside servers={servers} />
-      <section className="inbox-list" aria-label="Inicio de conversaciones">
+      <section className="inbox-list" aria-label="Mensajes">
         <div className="page-head">
-          <h1>Inicio de conversaciones</h1>
+          <h1>Mensajes</h1>
           <button className="icon-button" aria-label="Nuevo mensaje" title="Nuevo mensaje" onClick={() => setCreating(true)}><Icon name="edit_square" /></button>
         </div>
         <div className="chips" role="group" aria-label="Filtrar">
@@ -160,7 +160,7 @@ function InboxAside({ servers }: { servers: ServerListItem[] }) {
       {server ? (
         <>
           <h2 className="eyebrow">Comunidad activa</h2>
-          <Link className="aside-title" to={`/channels/${server.id}`}>{server.name}</Link>
+          <Link className="aside-title" to={communityPath(server.id)}>{server.name}</Link>
           <nav aria-label={`Canales de ${server.name}`}>
             {channels.map((c) => {
               const mentions = mentionCount(idx, c.id);
@@ -192,7 +192,6 @@ function InboxAside({ servers }: { servers: ServerListItem[] }) {
         </>
       )}
       <div className="aside-foot">
-        <Link className="nav-item" to="/amigos"><Icon name="group" size={18} />Amigos</Link>
         <button className="nav-item" onClick={() => openSettings()}><Icon name="tune" size={18} />Preferencias</button>
       </div>
     </aside>
@@ -208,7 +207,7 @@ function MobileSpaces({ servers }: { servers: ServerListItem[] }) {
     <div className="mobile-spaces">
       <h2 className="eyebrow">Tu espacio activo</h2>
       {server && (
-        <Link className="card card-link" to={`/channels/${server.id}`}>
+        <Link className="card card-link" to={communityPath(server.id)}>
           <SpaceIcon name={server.name} iconUrl={server.iconUrl} />
           <span className="min-w-0 flex-1"><strong className="block truncate">{server.name}</strong><small>{server.unread ? 'Comunidad · Con actividad nueva' : 'Comunidad · Al día'}</small></span><Icon name="chevron_right" />
         </Link>
@@ -220,7 +219,6 @@ function MobileSpaces({ servers }: { servers: ServerListItem[] }) {
           <button className="btn-primary" disabled={!live.room.canConnect} onClick={() => join({ channelId: live.room.channelId, name: live.room.name ?? 'Voz', serverId: live.server.id, serverName: live.server.name })}>Entrar a voz</button>
         </div>
       )}
-      <Link className="card card-link" to="/amigos"><span className="glyph"><Icon name="group" /></span><strong className="flex-1">Amigos</strong><Icon name="chevron_right" /></Link>
     </div>
   );
 }

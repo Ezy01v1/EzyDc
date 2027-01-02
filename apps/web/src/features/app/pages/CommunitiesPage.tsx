@@ -1,6 +1,7 @@
 import type { ServerListItem } from '@ezydc/shared';
 import { type UseQueryResult, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { communityPath } from '../../../lib/lastServer';
 import { Link } from 'react-router';
 import { SpaceIcon } from '../../../components/Avatar';
 import { Icon } from '../../../components/Icon';
@@ -53,7 +54,7 @@ export default function CommunitiesPage({ servers }: { servers: UseQueryResult<S
                 const room = live.find((r) => r.server.id === s.id)?.room;
                 return (
                   <li key={s.id} className="card community-card">
-                    <Link to={`/channels/${s.id}`} className="community-link" aria-label={s.name}>
+                    <Link to={communityPath(s.id)} className="community-link" aria-label={s.name}>
                       <SpaceIcon name={s.name} iconUrl={s.iconUrl} size={48} />
                       <span className="min-w-0">
                         <h2>{s.name}{pinned && <span className="tag"><Icon name="keep" size={14} />Fijada</span>}</h2>

@@ -1,13 +1,15 @@
 import { hasPermission, type InboxItem, Permission, type ServerDetail, type ServerOverview } from '@ezydc/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar, SpaceIcon } from '../../../components/Avatar';
 import { Icon } from '../../../components/Icon';
-import { EmptyState, ErrorState, ListSkeleton } from '../../../components/States';
+import { EmptyState, ErrorState } from '../../../components/States';
 import { api } from '../../../lib/api';
 import { displayName, listTime, plural, relativeTime } from '../../../lib/format';
 import { qk } from '../../../lib/queryClient';
 import { isMuted, isUnread, mentionCount, useReadIndex } from '../../../lib/unread';
+import { InviteModal } from '../modals/InviteModal';
 import { itemPath, itemTitle } from '../pages/InboxPage';
 import { useJoinRoom } from '../useRooms';
 import { channelIcon } from './ChannelSidebar';
@@ -18,6 +20,8 @@ import { useOccupants } from './useOccupants';
 export function CommunityHome({ server }: { server: ServerDetail }) {
   const navigate = useNavigate();
   const join = useJoinRoom();
+  const [inviting, setInviting] = useState(false);
+  const canInvite = hasPermission(BigInt(server.myPermissions), Permission.CREATE_INVITE);
   const idx = useReadIndex();
   const occupants = useOccupants(server);
   const overview = useQuery({ queryKey: qk.overview(server.id), queryFn: () => api<ServerOverview>(`/servers/${server.id}/overview`), staleTime: 10_000 });
@@ -35,7 +39,7 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
 
   return (
     <main className="page community-home">
-      <section className="hero">
+      <section className="hero" data-small={text.length <= 3 || undefined}>
         <div className="hero-body">
           <p className="hero-meta">{overview.data ? <><span className="tag tag-accent"><span className="live-dot" />{overview.data.onlineCount} en línea</span>{plural(overview.data.memberCount, 'miembro', 'miembros')}</> : <span className="skeleton h-5 w-40" />}</p>
           <h1>{server.name}</h1>
@@ -43,6 +47,7 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
           <div className="page-actions">
             <button className="btn-primary" disabled={!text[0]} onClick={() => navigate(`/channels/${server.id}/${text[0]!.id}`)}><Icon name="chat_bubble" size={18} />Abrir chat</button>
             {room && <button className="btn-secondary" onClick={() => enter(room)}><Icon name="headphones" size={18} />Entrar a voz</button>}
+            {canInvite && <button className="btn-secondary" onClick={() => setInviting(true)}><Icon name="person_add" size={18} />Invitar</button>}
             <CommunityMenu server={server} align="start" />
           </div>
         </div>
@@ -71,11 +76,9 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
               <details className="more-channels"><summary>Ver los {text.length} canales</summary>{text.map((c) => <Link key={c.id} className="nav-item" to={`/channels/${server.id}/${c.id}`}><Icon name={channelIcon(c)} size={18} />{c.name}</Link>)}</details>
             )}
           </section>
-          <section aria-labelledby="hilos">
+          {(overview.isError || !!overview.data?.threads.length) && <section aria-labelledby="hilos">
             <div className="section-head"><h2 id="hilos">Hilos activos</h2></div>
-            {overview.isPending ? <ListSkeleton rows={2} label="Cargando hilos" />
-              : overview.error && !overview.data ? <ErrorState title="No se pudo cargar el resumen" error={overview.error} onRetry={() => void overview.refetch()} />
-              : !overview.data?.threads.length ? <p className="card hint">No hay hilos abiertos. Crea uno desde cualquier mensaje para seguir un tema aparte.</p>
+            {!overview.data ? <ErrorState title="No se pudo cargar el resumen" error={overview.error} onRetry={() => void overview.refetch()} />
               : <div className="grid gap-3">{overview.data.threads.map((t) => (
                   <Link key={t.id} className="card thread-card" to={`/channels/${server.id}/${t.parentId}?thread=${t.id}`}>
                     <span className="tag-line"><Icon name="forum" size={16} />#{t.parentName}{isUnread(idx, t.id, t.lastMessageId) && <span className="unread-dot" aria-label="Sin leer" />}</span>
@@ -83,7 +86,7 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
                     {t.last && <p>{t.last.text}</p>}
                     <small>{plural(t.replies, 'respuesta', 'respuestas')}{t.last && ` · Última de ${displayName(t.last.author)}, ${relativeTime(t.last.createdAt)}`}</small>
                   </Link>))}</div>}
-          </section>
+          </section>}
         </div>
         <aside className="grid content-start gap-4">
           {voice.length > 0 && (
@@ -112,6 +115,7 @@ export function CommunityHome({ server }: { server: ServerDetail }) {
           )}
         </aside>
       </div>
+      {inviting && <InviteModal serverId={server.id} serverName={server.name} channels={server.channels} onClose={() => setInviting(false)} />}
     </main>
   );
 }

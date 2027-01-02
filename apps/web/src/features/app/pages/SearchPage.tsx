@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { EmptyState } from '../../../components/States';
 import { api } from '../../../lib/api';
 import { displayName, relativeTime } from '../../../lib/format';
+import { communityPath } from '../../../lib/lastServer';
 import { qk, queryClient } from '../../../lib/queryClient';
 import { addRecentSearch, clearRecentSearches, loadRecentSearches, normalize } from '../../../lib/search';
 import { messageLink } from '../../../lib/messageLink';
@@ -67,7 +68,7 @@ export default function SearchPage({ servers }: { servers: ServerListItem[] }) {
         key: c.id, kind: 'channels', title: c.type === 'VOICE' ? (c.name ?? 'Voz') : `#${c.name}`, detail: s.name,
         icon: c.type === 'VOICE' ? 'headphones' : c.type === 'ANNOUNCEMENT' ? 'campaign' : 'tag', open: go(`/channels/${s.id}/${c.id}`),
       }))),
-      communities: servers.map((s) => ({ key: s.id, kind: 'communities', title: s.name, detail: 'Comunidad', server: s, open: go(`/channels/${s.id}`) })),
+      communities: servers.map((s) => ({ key: s.id, kind: 'communities', title: s.name, detail: 'Comunidad', server: s, open: go(communityPath(s.id)) })),
       chats: dms.map((d) => ({ key: d.id, kind: 'chats', title: dmTitle(d), detail: d.type === 'GROUP_DM' ? 'Grupo privado' : 'Mensaje directo', icon: d.type === 'GROUP_DM' ? 'group' : 'chat_bubble', open: go(`/channels/@me/${d.id}`) })),
       messages: (wantsMessages ? (found.data?.items ?? []) : []).map((m) => ({
         key: m.message.id, kind: 'messages', title: m.message.text, icon: 'chat',

@@ -150,6 +150,13 @@ function ScreenRoute({ call }: { call: Call }) {
   return <span role="status" className="hint">{call.direct.state === 'live' ? 'Pantalla directa' : call.direct.local ? 'Esperando al espectador…' : 'Conectando pantalla directa…'}</span>;
 }
 
+/** Entras con el micrófono apagado: se avisa hasta que lo enciendes la primera vez. */
+function MutedNotice({ call }: { call: Call }) {
+  if (!call.mutedOnEntry) return null;
+  return <span role="status" className="screen-silent"><Icon name="mic_off" size={18} /><span>Estás silenciado</span>
+    <button type="button" className="btn-secondary btn-sm" disabled={call.busy} onClick={call.toggleMic}>Activar micrófono</button></span>;
+}
+
 function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call: Call; destination: CallDestination; onLeave: () => void }) {
   const path = roomPath(destination);
   const status = statusText(call);
@@ -164,6 +171,7 @@ function CallBar({ extras, call, destination, onLeave }: { extras: Extras; call:
       </Link>
       {call.error && <span className="call-error" role="alert">{call.error}</span>}
       <div className="call-controls">
+        <MutedNotice call={call} />
         <ScreenRoute call={call} />
         {call.status === 'disconnected' ? <button className="btn-primary" onClick={call.retry}><Icon name="sync" size={18} />Volver a conectar</button> : <><MediaControls call={call} /><ExtraControls extras={extras} disabled={call.status !== 'connected'} /></>}
         {call.blockedAudio && <Control icon="volume_up" label="Activar sonido" onClick={call.startAudio} />}
@@ -210,6 +218,7 @@ function CallRoom({ extras, call, destination, onLeave }: { extras: Extras; call
         {call.micTesting && call.micOn && <p className="hint" role="status">Estás probando el micrófono: en la sala no te oyen.</p>}
         {call.ptt && call.micOn && !call.micTesting && <p className="hint" data-talking={call.talking || undefined}>{call.talking ? 'Te están oyendo' : `Mantén pulsado ${keyLabel(settings.pttKey)} para hablar`}</p>}
         <div className="call-controls">
+          <MutedNotice call={call} />
           <ScreenRoute call={call} />
           <MediaControls call={call} />
           <ExtraControls extras={extras} disabled={call.status !== 'connected'} />

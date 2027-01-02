@@ -20,7 +20,7 @@ export default function FriendsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const live = useLive((s) => s.presence);
-  const [tab, setTab] = useState<Tab>('online');
+  const [chosen, setTab] = useState<Tab | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rel = useQuery({ queryKey: qk.relationships, queryFn: () => api<RelationshipDto[]>('/users/me/relationships'), refetchInterval: 15_000 });
@@ -28,6 +28,8 @@ export default function FriendsPage() {
   const presence = (r: RelationshipDto) => live[r.target.id] ?? r.presence ?? 'OFFLINE';
   const friends = data.filter((r) => r.type === 'FRIEND');
   const online = friends.filter((r) => presence(r) !== 'OFFLINE');
+  // Sin nadie en línea, se abre en «Todos» en vez de en una lista vacía.
+  const tab = chosen ?? (online.length ? 'online' : 'all');
   const pending = data.filter((r) => r.type.startsWith('PENDING'));
   const blocked = data.filter((r) => r.type === 'BLOCKED');
   const tabs: { id: Tab; label: string; n: number }[] = [

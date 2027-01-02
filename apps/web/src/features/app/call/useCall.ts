@@ -45,6 +45,8 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
   const [speaking, setSpeaking] = useState<string[]>([]);
   const [videos, setVideos] = useState<Map<string, Track>>(new Map());
   const [micOn, setMicOn] = useState(false);
+  const [micUsed, setMicUsed] = useState(false);
+  useEffect(() => { if (micOn) setMicUsed(true); }, [micOn]);
   const [talking, setTalking] = useState(false); // tecla de pulsar para hablar
   const [cameraOn, setCameraOn] = useState(false);
   const [screenOn, setScreenOn] = useState(false);
@@ -385,7 +387,7 @@ export function useCall({ channelId, serverId, preview = false }: CallDestinatio
     people: shown.map((p) => ({ ...p, name: nameOf(p.id), user: names.get(p.id) ?? null, speaking: speakers.includes(p.id) })),
     count: shown.length + 1,
     talkerName: talker ? (talker === me?.id ? 'Hablas tú' : `Habla ${nameOf(talker)}`) : null,
-    micOn, micTesting, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, screenSound, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
+    micOn, mutedOnEntry: status === 'connected' && grants.canSpeak && settings.joinMuted && !micOn && !micUsed, micTesting, talking, ptt, cameraOn, screenOn: screenOn || !!direct?.local, liveKitScreen: screenOn, screenSound, direct, deafened, volumes, blockedAudio, picking, pickingDirect,
     toggleMic, toggleCamera, toggleScreen: () => toggleScreen(),
     shareWithSound: () => { useVoiceSettings.getState().update({ screenAudio: true }); toggleScreen(true); }, toggleDeafen, setVolume,
     startDirect, acceptDirect: () => void directRef.current?.accept(), stopDirect: () => directRef.current?.stop(),

@@ -50,7 +50,7 @@ export function CommunityMenu({ server, trigger, align }: { server: ServerDetail
         <p className="menu-label">Avisarme de</p>
         {LEVELS.map((l) => <MenuItem key={l.id} checked={level === l.id} onClick={() => void setLevel(l.id)}>{l.label}</MenuItem>)}
         <hr />
-        <MenuItem icon="logout" danger onClick={() => void leave()}>{isOwner ? 'Eliminar comunidad' : 'Salir de la comunidad'}</MenuItem>
+        <MenuItem icon={isOwner ? 'delete' : 'logout'} danger onClick={() => void leave()}>{isOwner ? 'Eliminar comunidad' : 'Salir de la comunidad'}</MenuItem>
       </Menu>
       {dialog === 'invite' && <InviteModal serverId={server.id} serverName={server.name} channels={server.channels} onClose={() => setDialog(null)} />}
       {dialog === 'channel' && <CreateChannelModal server={server} parentId={server.channels.find((c) => c.type === 'CATEGORY')?.id ?? null} onClose={() => setDialog(null)} />}
